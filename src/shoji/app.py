@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from shoji.capture import Capture, RequestRecord, request_id_from
 from shoji.config import Settings
-from shoji.detect import Entity, default_registry, resolve
+from shoji.detect import Entity, Registry, default_registry
 from shoji.redact import Mapping, redact_messages, restore
 from shoji.streaming import MID_STREAM_ERROR, SseRestorer, relay
 from shoji.upstream import send_with_retry
@@ -68,16 +68,23 @@ def _restore_completion(resp: httpx.Response, mapping: Mapping) -> bytes:
     return json.dumps(payload, ensure_ascii=False).encode() if changed else resp.content
 
 
+def build_registry(settings: Settings) -> Registry:
+    """The rule recognizers, plus the NER model when ``SHOJI_ML`` is on."""
+    if not settings.shoji_ml:
+        return default_registry()
+    from shoji.detect.ml import ml_registry
+
+    return ml_registry(settings.shoji_ml_model, settings.shoji_ml_thresholds)
+
+
 def create_app(settings: Settings | None = None, capture: Capture | None = None) -> FastAPI:
     settings = settings or Settings()
     capture = capture or Capture()
     provider = settings.provider()
-    registry = default_registry()
+    registry = build_registry(settings)
 
     def detector(text: str) -> list[Entity]:
-        # Drop weak candidates before resolving overlaps, so a low-scoring long span can't
-        # hide a confident shorter one.
-        return resolve(e for e in registry.analyze(text) if e.score >= settings.shoji_min_score)
+        return registry.detect(text, min_score=settings.shoji_min_score)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

@@ -5,14 +5,19 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator
 
 from shoji.detect.entity import Entity
-from shoji.detect.resolve import resolve
+from shoji.detect.resolve import merge
 
 
 class Recognizer(ABC):
-    """Finds one or more entity types in text. Subclasses set ``name`` and ``entity_types``."""
+    """Finds one or more entity types in text. Subclasses set ``name`` and ``entity_types``.
+
+    ``learned`` marks a model-based recognizer: where its spans overlap a rule-based one,
+    the rule wins (see ``resolve.merge``).
+    """
 
     name: str
     entity_types: frozenset[str]
+    learned: bool = False
 
     @abstractmethod
     def analyze(self, text: str) -> Iterable[Entity]:
@@ -75,9 +80,7 @@ class Registry:
     def recognizers(self) -> tuple[Recognizer, ...]:
         return tuple(self._recognizers.values())
 
-    def analyze(self, text: str) -> list[Entity]:
-        """All candidate spans from every recognizer, before overlap resolution."""
-        found: list[Entity] = []
+    def _candidates(self, text: str) -> Iterator[tuple[Recognizer, Entity]]:
         for r in self._recognizers.values():
             for e in r.analyze(text):
                 # A wrong span would redact the wrong characters, so fail loudly.
@@ -86,11 +89,27 @@ class Registry:
                         f"recognizer {r.name!r} returned span [{e.start}, {e.end}) "
                         f"that does not match its text"
                     )
-                found.append(e)
-        return found
+                yield r, e
 
-    def detect(self, text: str) -> list[Entity]:
-        return resolve(self.analyze(text))
+    def analyze(self, text: str) -> list[Entity]:
+        """All candidate spans from every recognizer, before overlap resolution."""
+        return [e for _, e in self._candidates(text)]
+
+    def detect(self, text: str, min_score: float = 0.0) -> list[Entity]:
+        """Non-overlapping detections, sorted by start.
+
+        ``min_score`` drops weak rule candidates before overlaps are resolved, so a
+        low-scoring long span can't hide a confident shorter one. Model recognizers apply
+        their own per-type thresholds instead.
+        """
+        rules: list[Entity] = []
+        learned: list[Entity] = []
+        for r, e in self._candidates(text):
+            if r.learned:
+                learned.append(e)
+            elif e.score >= min_score:
+                rules.append(e)
+        return merge(text, rules, learned)
 
 
 def default_registry() -> Registry:

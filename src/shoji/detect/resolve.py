@@ -1,9 +1,10 @@
 """Overlap resolution: turn the raw output of all recognizers into non-overlapping spans."""
 
+import re
 from bisect import bisect_left
 from collections.abc import Iterable
 
-from shoji.detect.entity import Entity
+from shoji.detect.entity import Entity, EntityType
 
 
 def _priority(e: Entity) -> tuple:
@@ -30,3 +31,58 @@ def resolve(entities: Iterable[Entity]) -> list[Entity]:
         kept.insert(i, e)
         starts.insert(i, e.start)
     return kept
+
+
+# Characters trimmed off the ends of a model span after a rule span is cut out of it.
+_CUT_EDGE = re.compile(r"^[\s,;:\-–/|()\[\]]+|[\s,;:\-–/|()\[\]]+$")
+_HAS_WORD = re.compile(r"\w")
+
+
+def merge(text: str, rules: Iterable[Entity], learned: Iterable[Entity]) -> list[Entity]:
+    """Combine rule and model detections into non-overlapping spans, sorted by start.
+
+    Each group is first resolved on its own (see ``resolve``). Then, where they overlap:
+
+    - A model ``ADDRESS`` that fully contains every rule span it touches, and has more in it
+      than those spans, is kept whole and those rule spans are dropped: a phone inside an
+      address is redacted (and restored) as part of the address.
+    - Otherwise the rule span wins. The model span is cut around it, and each leftover
+      piece with a letter or digit in it is kept, so "Rahul rahul@x.in" still hides
+      "Rahul" while the email stays an ``EMAIL``.
+    """
+    kept_rules = resolve(rules)
+    out: list[Entity] = []
+    swallowed: set[int] = set()
+    for m in resolve(learned):
+        hits = [i for i, r in enumerate(kept_rules) if r.overlaps(m)]
+        if not hits:
+            out.append(m)
+            continue
+        rest = _cut(text, m, [kept_rules[i] for i in hits])
+        if (
+            m.type == EntityType.ADDRESS
+            and rest  # more than the rule spans: a phone the model calls an address stays a phone
+            and all(m.start <= kept_rules[i].start and kept_rules[i].end <= m.end for i in hits)
+        ):
+            out.append(m)
+            swallowed.update(hits)
+            continue
+        out.extend(rest)
+    out.extend(r for i, r in enumerate(kept_rules) if i not in swallowed)
+    return sorted(out, key=lambda e: e.start)
+
+
+def _cut(text: str, m: Entity, rules: list[Entity]) -> list[Entity]:
+    """The parts of ``m`` outside every span in ``rules``, edges trimmed."""
+    pieces: list[Entity] = []
+    pos = m.start
+    for r in sorted(rules, key=lambda r: r.start) + [None]:
+        stop = m.end if r is None else max(pos, min(r.start, m.end))
+        piece = text[pos:stop]
+        match = _CUT_EDGE.sub("", piece)
+        if match and _HAS_WORD.search(match):
+            start = pos + piece.index(match)
+            pieces.append(Entity(m.type, start, start + len(match), match, m.score, m.recognizer))
+        if r is not None:
+            pos = max(pos, r.end)
+    return pieces
