@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from shoji.detect.ml import DEFAULT_MODEL
+
 
 @dataclass(frozen=True)
 class Provider:
@@ -35,8 +37,16 @@ class Settings(BaseSettings):
 
     # Redact personal data before forwarding and restore it in replies. Off = pass-through.
     shoji_redact: bool = True
-    # Detections scoring below this are ignored (e.g. a bare 91+mobile run as Aadhaar, 0.4).
+    # Rule detections scoring below this are ignored (e.g. a bare 91+mobile run as Aadhaar,
+    # 0.4). The NER model uses its own per-type thresholds below.
     shoji_min_score: float = 0.5
+
+    # NER model for names, addresses and organisations (needs the [ml] extra). Off until
+    # the merged detector is measured in Stage 6.
+    shoji_ml: bool = False
+    shoji_ml_model: str = DEFAULT_MODEL
+    # Per-type overrides of shoji.detect.ml.DEFAULT_THRESHOLDS, as JSON: {"PERSON": 0.3}.
+    shoji_ml_thresholds: dict[str, float] = {}
 
     # Encrypted placeholder vault; unset key = no vault (see shoji/vault.py).
     shoji_vault_key: str = ""

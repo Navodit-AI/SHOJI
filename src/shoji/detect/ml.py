@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from shoji.detect.entity import Entity, EntityType
-from shoji.detect.recognizer import Recognizer
+from shoji.detect.recognizer import Recognizer, Registry
 
 # Chosen by eval/ner_models.py (results/ner_models.md): best exact F1 of the candidates, and
 # per-type thresholds that maximise F2 (recall-weighted: a miss leaks data).
@@ -80,7 +80,13 @@ class NerRecognizer(Recognizer):
     Models tend to return an address as pieces ("Flat 12", "MG Road", "411001"). For the
     types in ``join_types``, neighbouring spans separated only by spaces, commas or hyphens
     are joined into one, scored by their lowest piece.
+
+    A ``PERSON`` span loses any honorific in front ("Shri", "Dr.") and any "-ji" or "sahab"
+    after it, which are not personal data and would give "Shri Neha" and "Neha" different
+    placeholders.
     """
+
+    learned = True
 
     def __init__(
         self,
@@ -118,6 +124,8 @@ class NerRecognizer(Recognizer):
                         f"backend returned span [{raw.start}, {raw.end}) outside its text"
                     )
                 start, end = _strip(chunk, raw.start, raw.end)
+                if entity_type == EntityType.PERSON:
+                    start, end = _trim_titles(chunk, start, end)
                 if start == end:
                     continue
                 key = (entity_type, w_start + start, w_start + end)
@@ -156,6 +164,42 @@ def _strip(text: str, start: int, end: int) -> tuple[int, int]:
     while end > start and (text[end - 1].isspace() or text[end - 1] in ",;:!?"):
         end -= 1
     return start, end
+
+
+_TITLE_BEFORE = re.compile(
+    r"(?:(?:shri|sri|shrimati|smt|kumari|kum|mr|mrs|ms|mx|dr|prof|adv|er)\.?\s+"
+    r"|(?:श्री|श्रीमती|सुश्री|कुमारी|डॉ\.?)\s+)+",
+    re.IGNORECASE,
+)
+_TITLE_AFTER = re.compile(r"(?:[\s\-]+(?:ji|jee|sahab|saheb|sahib|जी|साहब))+$", re.IGNORECASE)
+
+
+def _trim_titles(text: str, start: int, end: int) -> tuple[int, int]:
+    """Drop honorifics before and "-ji"-style suffixes after a name; empty if nothing is left."""
+    m = _TITLE_BEFORE.match(text, start, end)
+    if m:
+        start = m.end()
+    m = _TITLE_AFTER.search(text, start, end)
+    if m and m.start() > start:
+        end = m.start()
+    elif m:
+        return start, start
+    return start, end
+
+
+def ml_registry(
+    model_id: str = DEFAULT_MODEL, thresholds: Mapping[str, float] | None = None
+) -> Registry:
+    """The built-in rule recognizers plus a GLiNER ``NerRecognizer``.
+
+    ``thresholds`` overrides ``DEFAULT_THRESHOLDS`` per type. The model loads on first use;
+    call ``warm_up()`` on the backend to load it now.
+    """
+    from shoji.detect.recognizers import builtin_recognizers
+
+    merged = {**DEFAULT_THRESHOLDS, **(thresholds or {})}
+    ner = NerRecognizer(GlinerBackend(model_id), thresholds=merged)
+    return Registry([*builtin_recognizers(), ner])
 
 
 class GlinerBackend:
