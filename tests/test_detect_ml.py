@@ -188,3 +188,16 @@ def test_defaults_match_the_recorded_recommendation():
     rec = json.loads(path.read_text())["recommendation"]
     assert rec["model"] == DEFAULT_MODEL
     assert {t: r["threshold"] for t, r in rec["thresholds"].items()} == DEFAULT_THRESHOLDS
+
+
+@pytest.mark.model
+def test_rules_and_model_together_on_synthetic_set(capsys):
+    """Reports per-type scores with ML on; no hard thresholds (Stage 6 measures properly)."""
+    from shoji.detect.metrics import evaluate, format_report
+    from shoji.detect.ml import ml_registry
+    from shoji.synthetic import generate
+
+    scores = evaluate(generate(150, seed=36), ml_registry())
+    with capsys.disabled():
+        print("\nrules + model, 150 synthetic samples (seed 36):\n" + format_report(scores))
+    assert {EntityType.PERSON, EntityType.PAN} <= set(scores)

@@ -130,6 +130,8 @@ key, nothing is stored.
   earlier smoke run, a streamed reply began "Dear ABCPD1234F": the model took `<PAN_1>`
   for a name. Stage 6 measures how much redaction changes answer quality.
 - Placeholders in tool-call arguments and reasoning fields are not restored.
+- Partial names are not linked: "Rahul Sharma" and "rahul sharma" share a placeholder,
+  but "Rahul" on its own gets another one.
 - With the vault, if a user types a placeholder that was already issued in that
   conversation (`<PHONE_1>`), it is restored to the real value.
 - With the vault, two requests in the same conversation at the same moment can both
@@ -149,7 +151,10 @@ All settings are environment variables, usually set in `.env` (see `.env.example
 | `SHOJI_UPSTREAM_RETRIES` | `1` | Retries on connection failures and 5xx, before any response is sent |
 | `SHOJI_RETRY_BACKOFF` | `0.5` | Base delay in seconds between retries |
 | `SHOJI_REDACT` | `true` | Redact requests and restore replies; `false` = plain pass-through |
-| `SHOJI_MIN_SCORE` | `0.5` | Detections scoring below this are ignored |
+| `SHOJI_MIN_SCORE` | `0.5` | Rule detections scoring below this are ignored |
+| `SHOJI_ML` | `false` | Also detect names, addresses and organisations with the NER model (needs `pip install -e ".[ml]"`) |
+| `SHOJI_ML_MODEL` | `urchade/gliner_multi_pii-v1` | GLiNER checkpoint, chosen in `results/ner_models.md` |
+| `SHOJI_ML_THRESHOLDS` | `{}` | Per-type overrides of the model's thresholds, as JSON: `{"PERSON": 0.3}` |
 | `SHOJI_VAULT_KEY` | (none) | Enables the encrypted vault; `python -m shoji.vault` prints a key |
 | `SHOJI_VAULT_PATH` | `shoji_vault.db` | Vault file (created readable by its owner only) |
 | `SHOJI_VAULT_TTL_HOURS` | `24` | Conversations unused for this long are deleted |
