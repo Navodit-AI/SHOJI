@@ -111,8 +111,17 @@ capture clean and reusable.
   HMAC lookups, TTL, used only with `SHOJI_VAULT_KEY` + `X-Shoji-Conversation`. `app.py`
   redacts requests and restores replies (`SHOJI_REDACT`, `SHOJI_MIN_SCORE`); records carry
   `entity_counts` and `redaction_ms`. Manual live check: `scripts/smoke_redact.py` (Groq).
-- Next: Stage 4 (ML detection for names/addresses, e.g. GLiNER on CPU, merged with the
-  rules); issues not yet drafted.
+- 12 Dec 2026: Stage 4 complete (issues #33-#37, PRs #38-#41 + #37's PR). `detect/ml.py`:
+  `NerRecognizer`, `GlinerBackend` (lazy, lock-serialised), `ml_registry`; default model
+  `urchade/gliner_multi_pii-v1` chosen by `eval/ner_models.py`. `resolve.merge`: rules win
+  over ML spans; an ML ADDRESS swallows inner rule spans. `SHOJI_ML=true`: model warmed up
+  in the app lifespan, detection runs via `asyncio.to_thread`. `create_app(registry=...)`
+  injects a detector for tests. CLI `--ml`; `scripts/smoke_redact.py --ml`.
+- Remaining work is one milestone, "Finish: Stages 4-7", five issues: #37 (Stage 4 close),
+  #42 audit log + dashboard API + playground endpoint, #43 React (Vite + TS) dashboard and
+  playground built into `src/shoji/static/dashboard/`, #44 evaluation vs Presidio + answer
+  quality + latency, #45 gap fixes (fine-tune only if needed) + public demo. One bigger PR
+  per issue.
 
 ## Local dev notes
 - Manual server checks: start uvicorn in a thread from a Python script and set

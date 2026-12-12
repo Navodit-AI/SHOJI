@@ -9,6 +9,7 @@ Install the model dependencies with ``pip install -e ".[ml]"``.
 """
 
 import re
+import threading
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -110,6 +111,11 @@ class NerRecognizer(Recognizer):
         self.overlap = overlap
         self.join_types = join_types
 
+    def warm_up(self) -> None:
+        warm_up = getattr(self.backend, "warm_up", None)
+        if warm_up is not None:
+            warm_up()
+
     def analyze(self, text: str) -> Iterator[Entity]:
         best: dict[tuple[str, int, int], float] = {}
         floor = min(self.thresholds.values())
@@ -203,26 +209,38 @@ def ml_registry(
 
 
 class GlinerBackend:
-    """A GLiNER checkpoint from the Hugging Face hub, run on CPU, loaded on first use."""
+    """A GLiNER checkpoint from the Hugging Face hub, run on CPU, loaded on first use.
+
+    Calls are serialised with a lock: the proxy runs detection in worker threads, and one
+    inference at a time keeps memory flat on a small machine (torch already uses every core
+    for a single call).
+    """
 
     def __init__(self, model_id: str = DEFAULT_MODEL) -> None:
         self.model_id = model_id
         self._model: Any = None
+        self._lock = threading.Lock()
 
     def warm_up(self) -> None:
         """Load (and, the first time, download) the model now instead of on first use."""
+        with self._lock:
+            self._load()
+
+    def _load(self) -> None:
         if self._model is not None:
             return
         try:
             from gliner import GLiNER
         except ImportError as exc:
             raise RuntimeError(
-                'GLiNER is not installed; install the ML extra: pip install -e ".[ml]"'
+                "SHOJI_ML is on but GLiNER is not installed; install the ML extra: "
+                'pip install -e ".[ml]"'
             ) from exc
         self._model = GLiNER.from_pretrained(self.model_id, map_location="cpu")
         self._model.eval()
 
     def predict(self, text: str, labels: Sequence[str], threshold: float) -> list[RawSpan]:
-        self.warm_up()
-        found = self._model.predict_entities(text, list(labels), threshold=threshold)
+        with self._lock:
+            self._load()
+            found = self._model.predict_entities(text, list(labels), threshold=threshold)
         return [RawSpan(p["start"], p["end"], p["label"], float(p["score"])) for p in found]

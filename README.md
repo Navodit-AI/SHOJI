@@ -8,10 +8,11 @@ response, and keeps an audit log.
 
 Integration is a one-line change: point your OpenAI-compatible client's base URL at SHOJI.
 
-> Status: Stages 1–3 of 7 complete: an OpenAI-compatible proxy with streaming, retries and
-> request logging; rule-based detection of Indian and generic personal-data formats; and
-> reversible redaction, including streamed replies and an optional encrypted vault. Names
-> and addresses (ML detection) come in Stage 4.
+> Status: Stages 1–4 of 7 complete: an OpenAI-compatible proxy with streaming, retries and
+> request logging; rule-based detection of Indian and generic personal-data formats;
+> reversible redaction, including streamed replies and an optional encrypted vault; and a
+> small CPU-friendly NER model for names, addresses and organisations, merged with the
+> rules. Next: audit log and dashboard (Stage 5).
 
 ## Quickstart
 
@@ -130,6 +131,9 @@ key, nothing is stored.
   earlier smoke run, a streamed reply began "Dear ABCPD1234F": the model took `<PAN_1>`
   for a name. Stage 6 measures how much redaction changes answer quality.
 - Placeholders in tool-call arguments and reasoning fields are not restored.
+- With `SHOJI_ML=true`, names, addresses and organisations are only as good as the model:
+  PERSON F1 is about 0.65 and ADDRESS about 0.48 on the synthetic set, and Hindi-script
+  names are mostly missed (see [ML detection](#ml-detection-names-addresses-organisations)).
 - Partial names are not linked: "Rahul Sharma" and "rahul sharma" share a placeholder,
   but "Rahul" on its own gets another one.
 - With the vault, if a user types a placeholder that was already issued in that
@@ -207,7 +211,7 @@ PHONE        [125, 140)  0.90   phone_in    +91 98765 43210
 ```
 
 The order number is Aadhaar-shaped but fails the Verhoeff checksum, so it is not reported.
-Names ("Rahul") need the ML model from Stage 4. Add `--json` for one JSON object per
+Names ("Rahul") need the ML model (`--ml`, below). Add `--json` for one JSON object per
 detection, or pipe text on stdin. Spans are Python string offsets (Unicode code points).
 
 | Entity | Formats | Validation |
@@ -226,26 +230,95 @@ Codes such as PAN, GSTIN and IFSC are also accepted in lowercase, with a lower s
 spans overlap (a PAN inside a GSTIN, a phone number inside a UPI ID), the longer span wins,
 then the higher score. Not yet covered: masked Aadhaar (`XXXX XXXX 1234`) and landlines.
 
+### ML detection (names, addresses, organisations)
+
+Names, addresses and company names have no fixed format, so SHOJI runs a small NER model,
+[GLiNER](https://github.com/urchade/GLiNER), on the CPU next to the rules. It is off by
+default. To turn it on:
+
+```bash
+pip install -e ".[ml]"      # gliner + torch; the model (about 2 GB) downloads on first use
+SHOJI_ML=true python -m shoji
+```
+
+With `SHOJI_ML=true` the model loads once at startup, before the server accepts requests,
+so the first request is not slow. If the `[ml]` extra is missing, startup stops with an
+error telling you how to install it. Inference runs in a worker thread, so streams and
+other requests keep moving while the model works.
+
+```bash
+python -m shoji.detect --ml "Ship to Aarav Dutta at Flat 12, Shanti Apartments, MG Road, \
+Pune 411001 for Kavya Textiles Pvt Ltd. Call +91 98765 43210, PAN ABCPD1234F."
+```
+
+```
+TYPE     SPAN        SCORE  RECOGNIZER  TEXT
+PERSON   [8, 19)     1.00   ner         Aarav Dutta
+ADDRESS  [23, 71)    0.98   ner         Flat 12, Shanti Apartments, MG Road, Pune 411001
+ORG      [76, 98)    0.99   ner         Kavya Textiles Pvt Ltd
+PHONE    [105, 120)  0.90   phone_in    +91 98765 43210
+PAN      [126, 136)  0.85   pan         ABCPD1234F
+```
+
+The model was chosen by measuring three GLiNER checkpoints on 400 synthetic sentences
+(`python eval/ner_models.py`, full table in [`results/ner_models.md`](results/ner_models.md)):
+
+| Model | Exact F1 | PERSON | ADDRESS | ORG | Peak RAM | ms/sample (median) |
+|---|---|---|---|---|---|---|
+| `gliner_small-v2.1` | 0.562 | 0.637 | 0.000 | 0.800 | 1.2 GB | 32 |
+| `gliner_multi-v2.1` | 0.568 | 0.643 | 0.039 | 0.835 | 1.5 GB | 52 |
+| **`gliner_multi_pii-v1`** (default) | **0.661** | 0.647 | 0.484 | 0.897 | 2.2 GB | 55 |
+
+Per-type thresholds (PERSON 0.2, ADDRESS 0.3, ORG 0.9) maximise F2, which weights recall
+over precision, because a missed name leaks data while a false alarm only hides a harmless
+word. By language, exact F1 is 0.74 in English, 0.60 in Hinglish and 0.13 in Hindi script.
+These numbers are for choosing a model. The Stage 6 evaluation reports the final ones.
+
+When rules and the model overlap, the rules win (a phone number the model calls a PERSON
+stays a PHONE). An ADDRESS that contains a phone number or PIN is kept whole, so restoring
+it restores everything in it. Each request's `redaction_ms` shows what detection cost. In
+the live run below it was 122–321 ms with the model on, against 0.15 ms for rules only.
+
+Live run against Groq with the model on (`python scripts/smoke_redact.py --ml`, synthetic
+data; lines wrapped):
+
+```text
+App sent:
+  Write a two-sentence delivery note from Kavya Textiles Pvt Ltd to Aarav Dutta at
+  Flat 12, Shanti Apartments, MG Road, Pune 411001. Ask him to call +91 98765 43210
+  if no one is home. Quote the name, address and phone exactly as written.
+
+Provider received:
+  Write a two-sentence delivery note from <ORG_1> to <PERSON_1> at <ADDRESS_1>. Ask him
+  to call <PHONE_1> if no one is home. Quote the name, address and phone exactly as written.
+
+App got back:
+  Dear Aarav Dutta,
+  Kavya Textiles Pvt Ltd has delivered your package to Flat 12, Shanti Apartments,
+  MG Road, Pune 411001; if no one is home, please call +91 98765 43210.
+```
+
 Tests and evaluation use only synthetic data from `shoji.synthetic` (fake values, look-alikes
 that must not match, and exact ground-truth spans).
 
 ## Development
 
 ```bash
-pytest           # all tests mock the provider; no API calls, no key needed
+pytest           # all tests mock the provider and the NER model; no API calls, no key needed
+SHOJI_TEST_MODEL=1 pytest   # also run the real-model tests (needs the [ml] extra)
 ruff check .
 ruff format --check .
 ```
 
 `scripts/smoke_redact.py` is a manual check against the real Groq free tier with synthetic
-data. It needs `GROQ_API_KEY` and is not run in CI.
+data (`--ml` turns the NER model on). It needs `GROQ_API_KEY` and is not run in CI.
 
 ## Roadmap
 
 1. ~~Pass-through proxy with streaming, one provider, request logging~~ (done)
 2. ~~Rule-based detection for structured Indian and generic formats~~ (done)
 3. ~~Redact/restore, including streaming restoration and an encrypted vault~~ (done)
-4. ML-based detection (names, addresses) merged with the rules
+4. ~~ML-based detection (names, addresses) merged with the rules~~ (done)
 5. Audit log, dashboard and playground
 6. Evaluation against Presidio; answer quality and latency overhead
 7. NER fine-tuning if evaluation shows gaps; public demo
