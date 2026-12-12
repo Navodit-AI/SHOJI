@@ -159,6 +159,8 @@ All settings are environment variables, usually set in `.env` (see `.env.example
 | `SHOJI_ML` | `false` | Also detect names, addresses and organisations with the NER model (needs `pip install -e ".[ml]"`) |
 | `SHOJI_ML_MODEL` | `urchade/gliner_multi_pii-v1` | GLiNER checkpoint, chosen in `results/ner_models.md` |
 | `SHOJI_ML_THRESHOLDS` | `{}` | Per-type overrides of the model's thresholds, as JSON: `{"PERSON": 0.3}` |
+| `SHOJI_AUDIT_DB` | (none) | SQLite audit log for the dashboard; unset = off |
+| `SHOJI_PLAYGROUND_MAX_CHARS` | `5000` | Longest text `/api/playground` accepts |
 | `SHOJI_VAULT_KEY` | (none) | Enables the encrypted vault; `python -m shoji.vault` prints a key |
 | `SHOJI_VAULT_PATH` | `shoji_vault.db` | Vault file (created readable by its owner only) |
 | `SHOJI_VAULT_TTL_HOURS` | `24` | Conversations unused for this long are deleted |
@@ -183,7 +185,7 @@ Each request writes one JSON line to stdout. Logs hold metadata only (what kinds
 were caught and how many), never prompt or response content, values or placeholders:
 
 ```json
-{"request_id": "563600d9cbf1...", "provider": "groq", "started_at": "2026-11-26T04:56:40+00:00",
+{"request_id": "563600d9cbf1...", "provider": "groq", "route": "chat", "started_at": "2026-11-26T04:56:40+00:00",
  "model": "openai/gpt-oss-20b", "stream": false, "status": 200,
  "upstream_latency_ms": 784.36, "total_latency_ms": 784.68, "error_type": null,
  "entity_counts": {"AADHAAR": 1, "PAN": 1, "PHONE": 1, "UPI_ID": 1}, "redaction_ms": 0.15}
@@ -191,6 +193,45 @@ were caught and how many), never prompt or response content, values or placehold
 
 The same id is returned in the `X-Request-ID` response header. Send your own `X-Request-ID`
 to correlate SHOJI's logs with your app's.
+
+## Audit log and dashboard API
+
+Set `SHOJI_AUDIT_DB=shoji_audit.db` to also keep every request record in SQLite (the file
+is created readable by its owner only). The audit log stores exactly what the log line
+above stores: ids, model, status, timings and counts per entity type. Prompt and reply
+text, detected values, placeholders and conversation ids are never written to it. A test
+sends synthetic data through every route and checks that none of it appears anywhere in
+the database file. The schema uses only portable column types, so it can move to Postgres.
+
+The dashboard reads three JSON endpoints:
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/stats?since=<ISO time>` | Request and error totals, catches per entity type, per day (with types), and p50/p95 latency for upstream, redaction and total |
+| `GET /api/requests?limit=50&offset=0` | Request history, newest first, each with its counts per type |
+| `POST /api/playground` | What SHOJI does to one text (below) |
+
+Without `SHOJI_AUDIT_DB`, the first two return `"enabled": false` and empty data.
+
+**Playground.** `POST /api/playground` with `{"text": "..."}` runs detection and redaction
+on one text and returns the original, the redacted text (what the LLM would see), the
+counts, `redaction_ms`, and `segments`: the text cut into plain and detected pieces, each
+detected piece with its type, placeholder, score and recognizer. With `"call_llm": true`
+(and a `model`, or `SHOJI_DEFAULT_MODEL`), it also sends the redacted text to the provider
+and returns the model's raw reply and the restored one. The playground never reads or
+writes the vault. Its requests are recorded with `"route": "playground"`. Texts longer
+than `SHOJI_PLAYGROUND_MAX_CHARS` are refused with 413.
+
+```bash
+curl -s localhost:8000/api/playground -H 'Content-Type: application/json' \
+  -d '{"text": "Remind Rahul (PAN ABCPD1234F) to pay shop@okaxis or call +91 98765 43210."}'
+# {"original": "...", "redacted": "Remind Rahul (PAN <PAN_1>) to pay <UPI_ID_1> or call <PHONE_1>.",
+#  "segments": [{"text": "Remind Rahul (PAN "}, {"text": "ABCPD1234F", "type": "PAN",
+#  "placeholder": "<PAN_1>", "score": 0.85, "recognizer": "pan"}, ...],
+#  "entity_counts": {"PAN": 1, "PHONE": 1, "UPI_ID": 1}, "redaction_ms": 0.2, "llm": null}
+```
+
+With `SHOJI_ML=true`, "Rahul" is caught as well.
 
 ## Detection
 

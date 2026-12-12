@@ -117,6 +117,10 @@ capture clean and reusable.
   over ML spans; an ML ADDRESS swallows inner rule spans. `SHOJI_ML=true`: model warmed up
   in the app lifespan, detection runs via `asyncio.to_thread`. `create_app(registry=...)`
   injects a detector for tests. CLI `--ml`; `scripts/smoke_redact.py --ml`.
+- #42: `audit.py` (AuditLog: SQLite sink + `stats()`/`requests()` queries, `empty_stats()`),
+  `RequestRecord.route` ("chat" | "playground"), `SHOJI_AUDIT_DB`, `/api/stats`,
+  `/api/requests`, `/api/playground` (detect + redact one text; optional LLM call; returns
+  `segments` so the UI needs no offset conversion; never uses the vault).
 - Remaining work is one milestone, "Finish: Stages 4-7", five issues: #37 (Stage 4 close),
   #42 audit log + dashboard API + playground endpoint, #43 React (Vite + TS) dashboard and
   playground built into `src/shoji/static/dashboard/`, #44 evaluation vs Presidio + answer
