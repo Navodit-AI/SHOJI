@@ -1,12 +1,15 @@
-"""Manual Stage 3 smoke test against a real provider (Groq free tier), synthetic data only.
+"""Manual smoke test against a real provider (Groq free tier), synthetic data only.
 
-    python scripts/smoke_redact.py [model]
+    python scripts/smoke_redact.py [--ml] [model]
 
 Starts the proxy in-process, sends one normal and one streaming request containing fake
 personal data, and prints three things for each: the prompt the app sent, the body the
 provider actually received (captured here by wrapping the upstream send; the proxy itself
 never logs content), and the reply the app got back. Needs GROQ_API_KEY in .env. Not run in
 CI. Never put real personal data in this script.
+
+With ``--ml`` the NER model is on (needs the ``[ml]`` extra) and the prompt adds a made-up
+name, address and company, which the rules alone cannot catch.
 """
 
 import json
@@ -21,14 +24,23 @@ import shoji.app
 from shoji.capture import Capture
 from shoji.config import Settings
 
-MODEL = sys.argv[1] if len(sys.argv) > 1 else "openai/gpt-oss-20b"
+ARGS = [a for a in sys.argv[1:] if a != "--ml"]
+ML = "--ml" in sys.argv[1:]
+MODEL = ARGS[0] if ARGS else "openai/gpt-oss-20b"
 PORT = 8765
 # Synthetic values: a Verhoeff-valid Aadhaar, a Luhn-valid test card, made-up PAN/UPI/phone.
-PROMPT = (
+RULES_PROMPT = (
     "Write a two-sentence payment reminder for customer PAN ABCPD1234F (Aadhaar 2345 6789 0124). "
     "Ask them to pay via UPI to shop@okaxis or call +91 98765 43210. "
     "Quote the PAN, UPI ID and phone number exactly as written."
 )
+# Made-up person, address and company (not real people or places of business).
+ML_PROMPT = (
+    "Write a two-sentence delivery note from Kavya Textiles Pvt Ltd to Aarav Dutta at "
+    "Flat 12, Shanti Apartments, MG Road, Pune 411001. Ask him to call +91 98765 43210 "
+    "if no one is home. Quote the name, address and phone exactly as written."
+)
+PROMPT = ML_PROMPT if ML else RULES_PROMPT
 
 provider_saw: list[str] = []
 real_send = shoji.app.send_with_retry
@@ -48,7 +60,7 @@ def show(title, text):
 
 def main() -> None:
     records = []
-    app = shoji.app.create_app(Settings(), Capture([records.append]))
+    app = shoji.app.create_app(Settings(shoji_ml=ML), Capture([records.append]))
     server = uvicorn.Server(uvicorn.Config(app, port=PORT, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()

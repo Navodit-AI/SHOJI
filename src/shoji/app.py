@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -21,6 +22,9 @@ from shoji.vault import open_vault
 REQUEST_ID_HEADER = "X-Request-ID"
 # Optional: lets the vault keep a conversation's placeholders across requests.
 CONVERSATION_HEADER = "X-Shoji-Conversation"
+
+# Startup messages go to uvicorn's server log, next to "Application startup complete".
+log = logging.getLogger("uvicorn.error")
 
 
 def _error(status: int, message: str, err_type: str = "invalid_request_error") -> JSONResponse:
@@ -77,17 +81,28 @@ def build_registry(settings: Settings) -> Registry:
     return ml_registry(settings.shoji_ml_model, settings.shoji_ml_thresholds)
 
 
-def create_app(settings: Settings | None = None, capture: Capture | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    capture: Capture | None = None,
+    registry: Registry | None = None,
+) -> FastAPI:
+    """Build the proxy. ``registry`` replaces the detector built from settings (for tests)."""
     settings = settings or Settings()
     capture = capture or Capture()
     provider = settings.provider()
-    registry = build_registry(settings)
+    registry = registry or build_registry(settings)
 
     def detector(text: str) -> list[Entity]:
         return registry.detect(text, min_score=settings.shoji_min_score)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if registry.learned:
+            # Load the NER model before serving, so the first request isn't slow and a
+            # missing [ml] extra fails here with a clear message.
+            t0 = time.perf_counter()
+            await asyncio.to_thread(registry.warm_up)
+            log.info("NER model ready in %.1fs", time.perf_counter() - t0)
         async with httpx.AsyncClient(
             base_url=provider.base_url,
             timeout=settings.shoji_upstream_timeout,
@@ -140,7 +155,12 @@ def create_app(settings: Settings | None = None, capture: Capture | None = None)
 
         mapping = None
         if settings.shoji_redact and isinstance(body.get("messages"), list):
-            mapping = _redact(body, request, record)
+            if registry.learned:
+                # Model inference takes tens of milliseconds: keep it off the event loop so
+                # other requests and open streams keep moving.
+                mapping = await asyncio.to_thread(_redact, body, request, record)
+            else:
+                mapping = _redact(body, request, record)
 
         # The client's own Authorization header is never forwarded: the proxy holds the key.
         upstream: httpx.AsyncClient = request.app.state.upstream

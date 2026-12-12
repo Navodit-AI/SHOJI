@@ -23,6 +23,10 @@ class Recognizer(ABC):
     def analyze(self, text: str) -> Iterable[Entity]:
         """Yield every candidate span; overlaps are fine, the registry resolves them."""
 
+    def warm_up(self) -> None:
+        """Load anything slow (a model) now rather than on the first request. Default: no-op."""
+        return None
+
 
 class PatternRecognizer(Recognizer):
     """A regex plus an optional validator (e.g. a checksum) for one entity type.
@@ -79,6 +83,16 @@ class Registry:
     @property
     def recognizers(self) -> tuple[Recognizer, ...]:
         return tuple(self._recognizers.values())
+
+    def warm_up(self) -> None:
+        """Warm up every recognizer, so a model loads at startup, not on the first request."""
+        for r in self._recognizers.values():
+            r.warm_up()
+
+    @property
+    def learned(self) -> bool:
+        """True if any recognizer is model-based (slow enough to keep off the event loop)."""
+        return any(r.learned for r in self._recognizers.values())
 
     def _candidates(self, text: str) -> Iterator[tuple[Recognizer, Entity]]:
         for r in self._recognizers.values():
