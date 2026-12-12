@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     # Per-type overrides of shoji.detect.ml.DEFAULT_THRESHOLDS, as JSON: {"PERSON": 0.3}.
     shoji_ml_thresholds: dict[str, float] = {}
 
+    # SQLite audit log of request metadata (never content or values); unset = off. Needed
+    # for the dashboard's stats and history.
+    shoji_audit_db: str = ""
+    # Longest text the playground accepts, in characters.
+    shoji_playground_max_chars: int = 5000
+
     # Encrypted placeholder vault; unset key = no vault (see shoji/vault.py).
     shoji_vault_key: str = ""
     shoji_vault_path: str = "shoji_vault.db"

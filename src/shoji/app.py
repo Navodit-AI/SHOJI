@@ -6,15 +6,18 @@ import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from pydantic import BaseModel, Field
 
+from shoji.audit import AuditLog, empty_stats
 from shoji.capture import Capture, RequestRecord, request_id_from
 from shoji.config import Settings
 from shoji.detect import Entity, Registry, default_registry
-from shoji.redact import Mapping, redact_messages, restore
+from shoji.redact import Mapping, redact, redact_messages, restore
 from shoji.streaming import MID_STREAM_ERROR, SseRestorer, relay
 from shoji.upstream import send_with_retry
 from shoji.vault import open_vault
@@ -72,6 +75,37 @@ def _restore_completion(resp: httpx.Response, mapping: Mapping) -> bytes:
     return json.dumps(payload, ensure_ascii=False).encode() if changed else resp.content
 
 
+class PlaygroundRequest(BaseModel):
+    text: str = Field(min_length=1)
+    # Also send the redacted text to the provider and return its raw and restored reply.
+    call_llm: bool = False
+    model: str | None = None
+
+
+def segments(text: str, entities: list[Entity], mapping: Mapping) -> list[dict]:
+    """``text`` cut into plain and entity pieces, in order, so a UI can highlight entities
+    without converting Python code-point offsets to JavaScript UTF-16 ones."""
+    out: list[dict] = []
+    pos = 0
+    for e in sorted(entities, key=lambda e: e.start):
+        if e.start > pos:
+            out.append({"text": text[pos : e.start]})
+        out.append(
+            {
+                "text": e.text,
+                "type": str(e.type),
+                # Already issued by redact(); the same value always gets the same one.
+                "placeholder": mapping.placeholder_for(e.type, e.text),
+                "score": e.score,
+                "recognizer": e.recognizer,
+            }
+        )
+        pos = e.end
+    if pos < len(text):
+        out.append({"text": text[pos:]})
+    return out
+
+
 def build_registry(settings: Settings) -> Registry:
     """The rule recognizers, plus the NER model when ``SHOJI_ML`` is on."""
     if not settings.shoji_ml:
@@ -91,6 +125,9 @@ def create_app(
     capture = capture or Capture()
     provider = settings.provider()
     registry = registry or build_registry(settings)
+    audit = AuditLog(settings.shoji_audit_db) if settings.shoji_audit_db else None
+    if audit is not None:
+        capture.sinks.append(audit)
 
     def detector(text: str) -> list[Entity]:
         return registry.detect(text, min_score=settings.shoji_min_score)
@@ -117,12 +154,108 @@ def create_app(
             finally:
                 if app.state.vault is not None:
                     app.state.vault.close()
+                if audit is not None:
+                    audit.close()
 
     app = FastAPI(title="SHOJI", lifespan=lifespan)
 
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok", "provider": provider.name}
+
+    @app.get("/api/stats")
+    async def stats(since: datetime | None = None) -> dict:
+        """Dashboard totals; ``enabled`` is false (and the rest empty) without an audit log."""
+        if audit is None:
+            return {"enabled": False, **empty_stats()}
+        return {"enabled": True, **await asyncio.to_thread(audit.stats, since)}
+
+    @app.get("/api/requests")
+    async def requests(limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict:
+        """Request history, newest first; empty without an audit log."""
+        if audit is None:
+            return {"enabled": False, "total": 0, "limit": limit, "offset": offset, "items": []}
+        return {"enabled": True, **await asyncio.to_thread(audit.requests, limit, offset)}
+
+    @app.post("/api/playground")
+    async def playground(req: PlaygroundRequest, request: Request) -> Response:
+        """Show what SHOJI does to one text. Never touches the vault."""
+        if len(req.text) > settings.shoji_playground_max_chars:
+            return _error(
+                413, f"Text is longer than {settings.shoji_playground_max_chars} characters."
+            )
+        record = RequestRecord(
+            request_id=request_id_from(request.headers.get(REQUEST_ID_HEADER)),
+            provider=provider.name,
+            route="playground",
+            model=(req.model or settings.shoji_default_model) if req.call_llm else None,
+        )
+        t0 = time.perf_counter()
+        if registry.learned:
+            entities = await asyncio.to_thread(detector, req.text)
+        else:
+            entities = detector(req.text)
+        mapping = Mapping()
+        redacted = redact(req.text, entities, mapping)
+        record.redaction_ms = round((time.perf_counter() - t0) * 1000, 2)
+        counts: dict[str, int] = {}
+        for e in entities:
+            counts[str(e.type)] = counts.get(str(e.type), 0) + 1
+        record.entity_counts = dict(sorted(counts.items()))
+        result: dict = {
+            "original": req.text,
+            "redacted": redacted,
+            "segments": segments(req.text, entities, mapping),
+            "entity_counts": record.entity_counts,
+            "redaction_ms": record.redaction_ms,
+            "llm": None,
+        }
+        status = 200
+        if req.call_llm:
+            result["llm"], status = await _playground_llm(request, record, redacted, mapping)
+        capture.finish(record, status)
+        response = JSONResponse(result, status_code=status)
+        response.headers[REQUEST_ID_HEADER] = record.request_id
+        return response
+
+    async def _playground_llm(
+        request: Request, record: RequestRecord, redacted: str, mapping: Mapping
+    ) -> tuple[dict, int]:
+        if not record.model:
+            record.error_type = "invalid_request"
+            return {"error": "Pick a model (or set SHOJI_DEFAULT_MODEL)."}, 400
+        upstream: httpx.AsyncClient = request.app.state.upstream
+        upstream_request = upstream.build_request(
+            "POST",
+            "/chat/completions",
+            json={"model": record.model, "messages": [{"role": "user", "content": redacted}]},
+            headers={"Authorization": f"Bearer {provider.api_key}"},
+        )
+        try:
+            resp = await send_with_retry(
+                upstream,
+                upstream_request,
+                stream=False,
+                retries=settings.shoji_upstream_retries,
+                backoff=settings.shoji_retry_backoff,
+            )
+        except httpx.TimeoutException:
+            record.mark_upstream()
+            record.error_type = "upstream_timeout"
+            return {"error": "The provider did not respond in time."}, 504
+        except httpx.TransportError:
+            record.mark_upstream()
+            record.error_type = "upstream_unavailable"
+            return {"error": "Could not reach the provider."}, 502
+        record.mark_upstream()
+        try:
+            reply = resp.json()["choices"][0]["message"]["content"] if resp.is_success else None
+        except (ValueError, KeyError, IndexError, TypeError):
+            reply = None
+        if not isinstance(reply, str):
+            record.error_type = "upstream_error"
+            return {"error": f"The provider returned HTTP {resp.status_code}."}, 502
+        return {"model": record.model, "raw": reply, "restored": restore(reply, mapping)}, 200
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request) -> Response:

@@ -31,6 +31,8 @@ def request_id_from(header_value: str | None) -> str:
 class RequestRecord:
     request_id: str
     provider: str
+    # Which endpoint served it: "chat" (/v1/chat/completions) or "playground".
+    route: str = "chat"
     started_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     model: str | None = None
     stream: bool = False

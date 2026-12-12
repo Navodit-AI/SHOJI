@@ -24,6 +24,7 @@ COMPLETION = {"choices": [{"message": {"role": "assistant", "content": SECRET_RE
 FIELDS = {
     "request_id",
     "provider",
+    "route",
     "started_at",
     "model",
     "stream",
