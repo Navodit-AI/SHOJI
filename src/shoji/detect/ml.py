@@ -82,6 +82,9 @@ class NerRecognizer(Recognizer):
     types in ``join_types``, neighbouring spans separated only by spaces, commas or hyphens
     are joined into one, scored by their lowest piece.
 
+    An ``ADDRESS`` span needs a digit or a comma, after joining: a place name on its own
+    ("New Delhi") is not an address.
+
     A ``PERSON`` span loses any honorific in front ("Shri", "Dr.") and any "-ji" or "sahab"
     after it, which are not personal data and would give "Shri Neha" and "Neha" different
     placeholders.
@@ -138,7 +141,14 @@ class NerRecognizer(Recognizer):
                 best[key] = max(best.get(key, 0.0), raw.score)
         spans = sorted(best.items(), key=lambda kv: kv[0][1:])
         for entity_type, start, end, score in _join(text, spans, self.join_types):
+            if entity_type == EntityType.ADDRESS and not _ADDRESS_SHAPE.search(text, start, end):
+                continue
             yield Entity(entity_type, start, end, text[start:end], round(score, 4), self.name)
+
+
+# A digit or a comma: "Kaloor Stadium, Kochi" and "Lane 5" can be addresses, a bare
+# "New Delhi" or "T. Shetty" cannot (Stage 6: the model's ADDRESS false positives).
+_ADDRESS_SHAPE = re.compile(r"[0-9०-९,]")
 
 
 _JOINABLE_GAP = re.compile(r"[\s,\-–]*")

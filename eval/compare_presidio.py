@@ -51,10 +51,11 @@ from shoji.detect.entity import EntityType  # noqa: E402
 from shoji.detect.metrics import TypeScore, score_spans  # noqa: E402
 
 RESULTS = Path(__file__).resolve().parent.parent / "results"
-SYSTEMS = ("shoji_rules", "shoji_ml", "presidio_default", "presidio_india")
+SYSTEMS = ("shoji_rules", "shoji_ml", "shoji_ml_no_pin", "presidio_default", "presidio_india")
 LABELS = {
     "shoji_rules": "SHOJI rules",
     "shoji_ml": "SHOJI rules + ML",
+    "shoji_ml_no_pin": "SHOJI rules + ML, no PIN address rule",
     "presidio_default": "Presidio (default)",
     "presidio_india": "Presidio (India recognizers on)",
 }
@@ -73,19 +74,22 @@ PRESIDIO_MAP = {
 }
 THRESHOLDS = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 MATCHES = ("exact", "overlap")
-SPLITS = ("dev", "heldout")
+SPLITS = ("dev", "heldout", "handwritten", "blind")
 SELECT_BY = "overlap"  # match kind used to pick a Presidio threshold on dev
 
 
 # --- workers (each runs in its own process) ---------------------------------------------
 
 
-def _shoji(ml: bool):
+def _shoji(ml: bool, pin_rule: bool = True):
     from shoji.app import build_registry
     from shoji.config import Settings
+    from shoji.detect import Registry
 
     settings = Settings(_env_file=None, shoji_ml=ml)
     registry = build_registry(settings)
+    if not pin_rule:  # ablation: what the PIN-anchored address rule adds
+        registry = Registry(r for r in registry.recognizers if r.name != "address_in")
     registry.warm_up()
 
     def run(text):
@@ -173,6 +177,7 @@ def worker(system: str, out: Path) -> None:
     run = {
         "shoji_rules": lambda: _shoji(False),
         "shoji_ml": lambda: _shoji(True),
+        "shoji_ml_no_pin": lambda: _shoji(True, pin_rule=False),
         "presidio_default": lambda: _presidio(False),
         "presidio_india": lambda: _presidio(True),
     }[system]()
@@ -314,10 +319,13 @@ def markdown(report: dict) -> str:
         f"Written by `python eval/compare_presidio.py` on {report['generated']}. Synthetic test",
         f"set from `eval/build_testset.py` ({report['testset']['samples']} samples). The",
         "`heldout` split uses sentence templates written only for evaluation, so it is the",
-        "number to quote; `dev` is the split SHOJI was developed against.",
+        "number to quote; `handwritten` (36 hand-written sentences, address styles the",
+        "generator lacks) is the clean check for addresses; `blind` (30 hand-written sentences",
+        "of names, organisations and role-word traps, written before fine-tuning) is the clean",
+        "check for names and organisations; `dev` is the split SHOJI was developed against.",
         "",
     ]
-    for sp in ("heldout", "dev"):
+    for sp in ("heldout", "handwritten", "blind", "dev"):
         lines += [f"## {sp}: F1 per type (overlap match)", "", head, rule]
         for t in (*TYPES, "ALL"):
             cells = []

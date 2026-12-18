@@ -113,6 +113,19 @@ def test_address_that_is_only_a_rule_span_loses():
     )
 
 
+def test_address_never_swallows_an_id():
+    # Seen in the Stage 6 evaluation: the model labelled "Aadhaar <number>" an ADDRESS.
+    text = "PAN aur Aadhaar 2345 6789 0124 dono chahiye"
+    assert found({"Aadhaar 2345 6789 0124": EntityType.ADDRESS}, text) == [
+        (EntityType.AADHAAR, "2345 6789 0124"),
+    ]
+    text = "Flat 2, MG Road, Pune, mail a.b@example.com"
+    assert found({text: EntityType.ADDRESS}, text) == [
+        (EntityType.ADDRESS, "Flat 2, MG Road, Pune, mail"),
+        (EntityType.EMAIL, "a.b@example.com"),
+    ]
+
+
 def test_only_addresses_swallow_rule_spans():
     text = "Neha Sen 98765 43210"
     assert found({text: EntityType.ORG}, text) == [

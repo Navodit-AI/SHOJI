@@ -33,9 +33,16 @@ def resolve(entities: Iterable[Entity]) -> list[Entity]:
     return kept
 
 
+# Rule types that can be part of a postal address block: a phone, or the PIN-anchored
+# rule's own (shorter) address. An ID (Aadhaar, PAN, a card, an email, ...) never is: in
+# the evaluation the model labelled "Aadhaar 6963 9432 9093" an ADDRESS, and swallowing it
+# turned a correct AADHAAR into a wrong ADDRESS.
+_ADDRESS_PARTS = frozenset({EntityType.PHONE, EntityType.ADDRESS})
+
 # Characters trimmed off the ends of a model span after a rule span is cut out of it.
 _CUT_EDGE = re.compile(r"^[\s,;:\-–/|()\[\]]+|[\s,;:\-–/|()\[\]]+$")
 _HAS_WORD = re.compile(r"\w")
+_DIGIT = re.compile(r"\d")
 
 
 def merge(text: str, rules: Iterable[Entity], learned: Iterable[Entity]) -> list[Entity]:
@@ -43,12 +50,15 @@ def merge(text: str, rules: Iterable[Entity], learned: Iterable[Entity]) -> list
 
     Each group is first resolved on its own (see ``resolve``). Then, where they overlap:
 
-    - A model ``ADDRESS`` that fully contains every rule span it touches, and has more in it
-      than those spans, is kept whole and those rule spans are dropped: a phone inside an
-      address is redacted (and restored) as part of the address.
+    - A model ``ADDRESS`` that fully contains every rule span it touches, all of them
+      phones or rule addresses, and has more in it than those spans, is kept whole and
+      those rule spans are dropped: a phone inside an address is redacted (and restored) as
+      part of the address.
     - Otherwise the rule span wins. The model span is cut around it, and each leftover
       piece with a letter or digit in it is kept, so "Rahul rahul@x.in" still hides
-      "Rahul" while the email stays an ``EMAIL``.
+      "Rahul" while the email stays an ``EMAIL``. A leftover ``ADDRESS`` piece needs a
+      digit or at least two words: "Aadhaar" cut from "Aadhaar 6963 9432 9093" is a label,
+      not an address.
     """
     kept_rules = resolve(rules)
     out: list[Entity] = []
@@ -62,11 +72,18 @@ def merge(text: str, rules: Iterable[Entity], learned: Iterable[Entity]) -> list
         if (
             m.type == EntityType.ADDRESS
             and rest  # more than the rule spans: a phone the model calls an address stays a phone
-            and all(m.start <= kept_rules[i].start and kept_rules[i].end <= m.end for i in hits)
+            and all(
+                kept_rules[i].type in _ADDRESS_PARTS
+                and m.start <= kept_rules[i].start
+                and kept_rules[i].end <= m.end
+                for i in hits
+            )
         ):
             out.append(m)
             swallowed.update(hits)
             continue
+        if m.type == EntityType.ADDRESS:
+            rest = [p for p in rest if _DIGIT.search(p.text) or len(p.text.split()) >= 2]
         out.extend(rest)
     out.extend(r for i, r in enumerate(kept_rules) if i not in swallowed)
     return sorted(out, key=lambda e: e.start)

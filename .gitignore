@@ -38,3 +38,4 @@ CLAUDE.local.md
 dashboard/node_modules/
 dashboard/*.tsbuildinfo
 src/shoji/static/dashboard/
+eval/finetune/data/

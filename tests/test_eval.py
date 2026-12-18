@@ -21,7 +21,7 @@ from shoji.config import Settings  # noqa: E402
 def test_testset_is_reproducible_and_spans_are_exact(tmp_path):
     rows = build_testset.build(80)
     assert [s.text for _, s in rows] == [s.text for _, s in build_testset.build(80)]
-    assert {sp for sp, _ in rows} == {"dev", "heldout"}
+    assert {sp for sp, _ in rows} == {"dev", "heldout", "handwritten", "blind"}
     for _, s in rows:
         for g in (*s.spans, *s.decoys):
             assert s.text[g.start : g.end] == g.text

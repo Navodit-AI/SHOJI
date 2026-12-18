@@ -151,7 +151,7 @@ def test_cli_ml_flag_shows_rules_and_model_together(monkeypatch, capsys, backend
     found = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [(f["type"], f["recognizer"]) for f in found] == [
         ("PERSON", "ner"),
-        ("ADDRESS", "ner"),
+        ("ADDRESS", "address_in"),  # same span from the PIN rule and the model: the rule wins
         ("PHONE", "phone_in"),
     ]
     assert backend.warmups == 1

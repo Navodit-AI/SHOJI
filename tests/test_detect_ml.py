@@ -79,8 +79,16 @@ def test_only_join_types_are_joined():
 
 
 def test_pieces_with_words_between_are_not_joined():
-    backend = FakeBackend({"MG Road": "address", "Pune": "address"})
-    assert len(list(NerRecognizer(backend).analyze("MG Road and then Pune"))) == 2
+    backend = FakeBackend({"12 MG Road": "address", "Pune 411001": "address"})
+    assert len(list(NerRecognizer(backend).analyze("12 MG Road and then Pune 411001"))) == 2
+
+
+def test_a_bare_place_is_not_an_address():
+    backend = FakeBackend({"New Delhi": "address", "Kaloor Stadium, Kochi": "address"})
+    found = [
+        e.text for e in NerRecognizer(backend).analyze("New Delhi, near Kaloor Stadium, Kochi")
+    ]
+    assert found == ["Kaloor Stadium, Kochi"]
 
 
 def test_span_edges_are_trimmed():

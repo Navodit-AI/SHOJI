@@ -2,6 +2,7 @@
 
 from shoji.detect.recognizer import Recognizer
 from shoji.detect.recognizers.aadhaar import AadhaarRecognizer
+from shoji.detect.recognizers.address import AddressRecognizer
 from shoji.detect.recognizers.generic import (
     CardNumberRecognizer,
     IpAddressRecognizer,
@@ -23,11 +24,13 @@ def builtin_recognizers() -> list[Recognizer]:
         email_recognizer(),
         CardNumberRecognizer(),
         IpAddressRecognizer(),
+        AddressRecognizer(),
     ]
 
 
 __all__ = [
     "AadhaarRecognizer",
+    "AddressRecognizer",
     "CardNumberRecognizer",
     "GstinRecognizer",
     "IfscRecognizer",
