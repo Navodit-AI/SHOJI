@@ -167,6 +167,11 @@ def test_switching_provider_is_config_only():
     assert gemini.api_key == "g-key"
 
 
+def test_base_url_override_keeps_the_provider_key():
+    p = make_settings(shoji_base_url="http://127.0.0.1:9000/v1/", groq_api_key="k").provider()
+    assert (p.name, p.base_url, p.api_key) == ("groq", "http://127.0.0.1:9000/v1", "k")
+
+
 def test_unknown_provider_fails_fast():
     with pytest.raises(ValueError, match="Unknown provider"):
         make_settings(shoji_provider="nope").provider()

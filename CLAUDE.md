@@ -126,6 +126,14 @@ capture clean and reusable.
   at `/dashboard` (`SHOJI_DASHBOARD_DIR`), or serves a "not built" page; `/` redirects there.
   CI has a `dashboard` job. Charts: one series each (no categorical palette), animation off.
   Stage 5 closes with this PR.
+- #44: `eval/build_testset.py` (results/testset.jsonl: `dev` split = shoji.synthetic templates,
+  `heldout` = 37 eval-only templates; quote heldout), `eval/compare_presidio.py` (SHOJI rules,
+  rules+ML, Presidio default and India-recognizers-on; Presidio threshold tuned on dev; typed
+  P/R/F1 exact+overlap plus type-blind hidden/decoy rates), `eval/latency.py` (mock upstream
+  on localhost; needs `SHOJI_BASE_URL`, added here), `eval/answer_quality.py` (Groq, replies
+  cached in results/cache/, `--offline` reruns without a key). `[eval]` extra = Presidio +
+  `python -m spacy download en_core_web_lg`. README Results section. Stage 6 closes here.
+  Gaps for #45: ML ADDRESS F1 0.53 (split addresses), Aadhaar 1.00 -> 0.92 with ML, Devanagari.
 - Remaining work is one milestone, "Finish: Stages 4-7", five issues: #37 (Stage 4 close),
   #42 audit log + dashboard API + playground endpoint, #43 React (Vite + TS) dashboard and
   playground built into `src/shoji/static/dashboard/`, #44 evaluation vs Presidio + answer

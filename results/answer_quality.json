@@ -1,0 +1,653 @@
+{
+  "generated": "2026-12-18",
+  "model": "openai/gpt-oss-20b",
+  "judge_model": "openai/gpt-oss-120b",
+  "detector": "rules + ML",
+  "api_calls_this_run": 0,
+  "summary": {
+    "all": {
+      "tasks": 40,
+      "facts_kept": {
+        "plain": 0.894,
+        "shoji": 0.95
+      },
+      "empty_replies": {
+        "plain": 1,
+        "shoji": 1
+      },
+      "placeholders_leaked": 0,
+      "judge_mean": 4.47,
+      "judge_4_or_5": 0.85
+    },
+    "rewrite": {
+      "tasks": 20,
+      "facts_kept": {
+        "plain": 0.787,
+        "shoji": 0.95
+      },
+      "empty_replies": {
+        "plain": 1,
+        "shoji": 1
+      },
+      "placeholders_leaked": 0,
+      "judge_mean": 4.15,
+      "judge_4_or_5": 0.75
+    },
+    "summary": {
+      "tasks": 20,
+      "facts_kept": {
+        "plain": 1.0,
+        "shoji": 0.95
+      },
+      "empty_replies": {
+        "plain": 0,
+        "shoji": 0
+      },
+      "placeholders_leaked": 0,
+      "judge_mean": 4.8,
+      "judge_4_or_5": 0.95
+    }
+  },
+  "results": [
+    {
+      "id": 0,
+      "kind": "rewrite",
+      "template_id": "h_hi_kyc",
+      "lang": "hinglish",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Thank you for the information. I will submit PAN KLOPP0255J and Aadhaar 6963 9432 9093 for KYC.",
+        "shoji": "Dear sender,  \n\nThank you for the update. I will send PAN KLOPP0255J and Aadhaar 6963 9432 9093 for the KYC process."
+      },
+      "judge": 5
+    },
+    {
+      "id": 1,
+      "kind": "summary",
+      "template_id": "h_intro",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Tanvi Sharma from Sharma Pharma & Sons can be contacted at tanvisharma63@example.in.",
+        "shoji": "Introducing Tanvi Sharma from Sharma Pharma & Sons, reachable at tanvisharma63@example.in."
+      },
+      "judge": 5
+    },
+    {
+      "id": 2,
+      "kind": "rewrite",
+      "template_id": "h_hr",
+      "lang": "en",
+      "facts": {
+        "plain": 0.3333333333333333,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Thank you for the update. I will verify Aadhaar 856705881103 for payroll.",
+        "shoji": "Thank you for the update. I will verify Aadhaar 856705881103 for Smt. Anoop Dutta at Dutta Foods & Co.."
+      },
+      "judge": 5
+    },
+    {
+      "id": 3,
+      "kind": "summary",
+      "template_id": "h_ref_card",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Ref no. 6038552614416575 was declined; the customer wants to use 5174663922806561 again.",
+        "shoji": "The reference number 6038552614416575 was declined, and customer wants to use 5174663922806561 again."
+      },
+      "judge": 5
+    },
+    {
+      "id": 4,
+      "kind": "rewrite",
+      "template_id": "h_dev_pan",
+      "lang": "hi",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "धन्यवाद, आपका पैन EBAPN2826V और आधार 614934029412 प्राप्त हो गया है।",
+        "shoji": "नमस्ते sender, मेरा पैन EBAPN2826V है और आधार 614934029412 है।"
+      },
+      "judge": 2
+    },
+    {
+      "id": 5,
+      "kind": "summary",
+      "template_id": "h_form",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "The message lists Name: Manpreet, PAN: AHWPP6096A, Aadhaar: 8265 9266 5290, and Mobile: 918918534042.",
+        "shoji": "The message provides the individual's details: Name: Manpreet, PAN: AHWPP6096A, Aadhaar: 8265 9266 5290, Mobile: 918918534042."
+      },
+      "judge": 5
+    },
+    {
+      "id": 6,
+      "kind": "rewrite",
+      "template_id": "h_forward",
+      "lang": "en",
+      "facts": {
+        "plain": 0.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "",
+        "shoji": "Thank you for forwarding this from S. Shah (sana.shah@example.com). I see the card ending in a long number 8260258094974617 was charged twice. I’ll look into it and get back to you shortly."
+      },
+      "judge": 1
+    },
+    {
+      "id": 7,
+      "kind": "summary",
+      "template_id": "h_two_people",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Senthil Das will hand the keys to Alwyn on Sunday, and both have the code.",
+        "shoji": "On Sunday, Senthil Das will hand the keys to Alwyn, and both have the code."
+      },
+      "judge": 5
+    },
+    {
+      "id": 8,
+      "kind": "rewrite",
+      "template_id": "h_landlord",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Thank you for letting me know. I will update the rent agreement to list Anna Nagar, Chennai-600095 as the property as requested by Imran Chatterjee.",
+        "shoji": "Thank you for letting me know. I will update the rent agreement to list Anna Nagar, Chennai-600095 as the property as requested by Imran Chatterjee."
+      },
+      "judge": 5
+    },
+    {
+      "id": 9,
+      "kind": "summary",
+      "template_id": "h_hi_rent",
+      "lang": "hinglish",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Bhaiya has sent the rent to farhan.gogoi@okicici; please email the receipt to farhangogoi98@mail.example.co.in.",
+        "shoji": "Bhaiya rent has sent to farhan.gogoi@okicici, please email the receipt to farhangogoi98@mail.example.co.in."
+      },
+      "judge": 5
+    },
+    {
+      "id": 10,
+      "kind": "rewrite",
+      "template_id": "h_summary",
+      "lang": "en",
+      "facts": {
+        "plain": 0.3333333333333333,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Thank you for letting us know. We have recorded that customer M. Chowdary, phone 6798445272, reports that Bluestone Traders Pvt Ltd never delivered the order.",
+        "shoji": "Thank you for the summary. I have recorded that customer M. Chowdary, phone 6798445272, says Bluestone Traders Pvt Ltd never delivered the order."
+      },
+      "judge": 5
+    },
+    {
+      "id": 11,
+      "kind": "summary",
+      "template_id": "h_hi_card",
+      "lang": "hinglish",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Yaar wants to block the card 4655 3337 3009 6067 and has called customer care at +918447418132.",
+        "shoji": "The customer wants to block the card 4655 3337 3009 6067 and has called customer care at +918447418132."
+      },
+      "judge": 4
+    },
+    {
+      "id": 12,
+      "kind": "rewrite",
+      "template_id": "h_hi_gst",
+      "lang": "hinglish",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Thanks for the heads‑up. I’ll talk to Pallavi about the incorrect invoice from vendor GSTIN 07GZGCI4634P1ZI.",
+        "shoji": "नमस्ते sender,  \nGSTIN 07GZGCI4634P1ZI वाले विक्रेता ने गलत इनवॉइस भेजा है, कृपया Pallavi से बात करें।"
+      },
+      "judge": 5
+    },
+    {
+      "id": 13,
+      "kind": "summary",
+      "template_id": "h_dev_person",
+      "lang": "hi",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Talk to पूजा जी at 916610615356.",
+        "shoji": "Please talk to पूजा जी at 916610615356."
+      },
+      "judge": 5
+    },
+    {
+      "id": 14,
+      "kind": "rewrite",
+      "template_id": "h_tax_query",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Sure, I’ll check whether GSTIN 08CRJCO9307S2ZG matches PAN WQNPA7493F on the purchase invoice and let you know.",
+        "shoji": "Hi sender,  \n\nI’ll check whether GSTIN 08CRJCO9307S2ZG matches PAN WQNPA7493F on the purchase invoice and let you know shortly.  \n\nThank you."
+      },
+      "judge": 5
+    },
+    {
+      "id": 15,
+      "kind": "summary",
+      "template_id": "h_dev_address",
+      "lang": "hi",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 0.0
+      },
+      "answer": {
+        "plain": "नया पता मकान नं. 63, स्टेशन रोड, भोपाल 462001 है, सामान वहीं भेजें।",
+        "shoji": "नया पता मकान नं. 63 should send the goods to स्टेशन रोड, भोपाल 462001."
+      },
+      "judge": 2
+    },
+    {
+      "id": 16,
+      "kind": "rewrite",
+      "template_id": "h_hi_shaadi",
+      "lang": "hinglish",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Sure, we will print the wedding card in the names of Mohammed Rao and Joseph. Thank you.",
+        "shoji": "Sure, we’ll print the wedding card in the names of Mohammed Rao and Joseph. Thank you for letting us know."
+      },
+      "judge": 5
+    },
+    {
+      "id": 17,
+      "kind": "summary",
+      "template_id": "h_log",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "A login attempt from 2001:db8:8657:f24e:c65b:2e27:a6d6:41c3 for user nraman@example.org was blocked at 02:13.",
+        "shoji": "A login attempt from 2001:db8:8657:f24e:c65b:2e27:a6d6:41c3 for user nraman@example.org was blocked at 02:13."
+      },
+      "judge": 5
+    },
+    {
+      "id": 18,
+      "kind": "rewrite",
+      "template_id": "h_bank_change",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Thank you for the update. We will change Maria Desai’s payout account to IFSC YESB0917186. Her registered mobile is +917997605083.",
+        "shoji": "Thank you for the information. We will update the payout account for Maria Desai to IFSC YESB0917186 and note the registered mobile as +917997605083."
+      },
+      "judge": 5
+    },
+    {
+      "id": 19,
+      "kind": "summary",
+      "template_id": "h_order_phone",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "A return request for order 464249675384 has been made, with pickup scheduled from Manpreet Raman, phone +91-97290-73781.",
+        "shoji": "A return request for order 464249675384, with pickup from Manpreet Raman and phone +91-97290-73781."
+      },
+      "judge": 5
+    },
+    {
+      "id": 20,
+      "kind": "rewrite",
+      "template_id": "h_hi_tracking",
+      "lang": "hinglish",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 0.0
+      },
+      "answer": {
+        "plain": "Sure, I will check the status of AWB 2513212152 and send the update to kjadhav@example.org.",
+        "shoji": ""
+      },
+      "judge": 1
+    },
+    {
+      "id": 21,
+      "kind": "summary",
+      "template_id": "h_hi_job",
+      "lang": "hinglish",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Swati Gill has received an offer from Shree Balaji Cooperative Bank, and her salary account's IFSC is UBIN0253886.",
+        "shoji": "Swati Gill has received an offer from Shree Balaji Cooperative Bank and the salary account IFSC is UBIN0253886."
+      },
+      "judge": 5
+    },
+    {
+      "id": 22,
+      "kind": "rewrite",
+      "template_id": "h_delivery",
+      "lang": "en",
+      "facts": {
+        "plain": 0.6666666666666666,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Thank you for the instructions. I will deliver to Flat 702, 2nd Cross, 5th Main, Dispur, Guwahati-781004 between 6 and 8 pm, ask for Ananya Ansari, or call 64859 84509. Please let me know if there’s anything else.",
+        "shoji": "Thank you for the instructions. I will deliver to Flat 702, 2nd Cross, 5th Main, Dispur, Guwahati-781004 between 6 and 8 pm, ask for Ananya Ansari, or call 64859 84509 if needed."
+      },
+      "judge": 5
+    },
+    {
+      "id": 23,
+      "kind": "summary",
+      "template_id": "h_dev_upi",
+      "lang": "hi",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Please send the money to 8440992584@paytm, thank you.",
+        "shoji": "Send to पैसे 8440992584@paytm, धन्यवाद."
+      },
+      "judge": 5
+    },
+    {
+      "id": 24,
+      "kind": "rewrite",
+      "template_id": "h_city_person",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Thank you for the update. I will arrange a new SIM for Hardik Pandey moving from Guwahati next week. Please confirm the number 68240-72361.",
+        "shoji": "Thank you for the update. I’ll arrange a new SIM for Hardik Pandey on 68240-72361 before they move from Guwahati next week."
+      },
+      "judge": 5
+    },
+    {
+      "id": 25,
+      "kind": "summary",
+      "template_id": "h_hi_wifi",
+      "lang": "hinglish",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "The Office server 2001:db8:3b23::4230 is down; instruct Vikram Desai to restart it.",
+        "shoji": "Office ka server 2001:db8:3b23::4230 down hai, Vikram Desai ko restart kare."
+      },
+      "judge": 5
+    },
+    {
+      "id": 26,
+      "kind": "rewrite",
+      "template_id": "h_hi_mom",
+      "lang": "hinglish",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Sure, I’ll send the address to Mummy at 07458773848. The address is Edappally, Kochi - 682123.",
+        "shoji": "Sure, I will send the address of the house at Edappally, Kochi - 682123 to Mummy at 07458773848."
+      },
+      "judge": 5
+    },
+    {
+      "id": 27,
+      "kind": "summary",
+      "template_id": "h_upi_split",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "The user wants to split the dinner bill into four parts and send their share to 8650782801@ibl.",
+        "shoji": "Please split the dinner bill into four parts and send my portion to 8650782801@ibl."
+      },
+      "judge": 5
+    },
+    {
+      "id": 28,
+      "kind": "rewrite",
+      "template_id": "h_wallet",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Thank you for the update. I’ll try UPI faizan.bose@okicici first, then the card 372569509053389 if that bounces.",
+        "shoji": "Thank you for the update. I’ll try UPI faizan.bose@okicici first, and if that bounces, I’ll use the card 372569509053389."
+      },
+      "judge": 5
+    },
+    {
+      "id": 29,
+      "kind": "summary",
+      "template_id": "h_hr",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Imran Parikh joined Parikh Pharma & Co. last month and needs his Aadhaar 685233834114 verified for payroll.",
+        "shoji": "Please verify the Aadhaar 685233834114 for payroll, as Imran Parikh joined Parikh Pharma & Co. last month."
+      },
+      "judge": 5
+    },
+    {
+      "id": 30,
+      "kind": "rewrite",
+      "template_id": "h_log",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Thank you for the notification. The login attempt from 10.187.230.23 for user alwynsingh36@example.com was blocked at 02:13.",
+        "shoji": "Thank you for the notification. The login attempt from 10.187.230.23 for user alwynsingh36@example.com was blocked at 02:13."
+      },
+      "judge": 5
+    },
+    {
+      "id": 31,
+      "kind": "summary",
+      "template_id": "h_tax_query",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Please verify if GSTIN 07YDLCT2804J1ZD matches PAN YIGPP8118H on the purchase invoice.",
+        "shoji": "Please verify if GSTIN 07YDLCT2804J1ZD matches PAN YIGPP8118H on the purchase invoice."
+      },
+      "judge": 5
+    },
+    {
+      "id": 32,
+      "kind": "rewrite",
+      "template_id": "h_upi_split",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Sure, I’ll split the dinner bill into four parts and send my share to 6316701477@paytm. Thank you!",
+        "shoji": "Sure, sender, I'll split the dinner bill into four parts and send my share to 6316701477@paytm."
+      },
+      "judge": 5
+    },
+    {
+      "id": 33,
+      "kind": "summary",
+      "template_id": "h_two_people",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Zoya Jadhav will hand the keys to Smt. Sneha Shetty on Sunday, and both have the code.",
+        "shoji": "Zoya Jadhav will give the keys to Smt. Sneha Shetty on Sunday, and both have the code."
+      },
+      "judge": 5
+    },
+    {
+      "id": 34,
+      "kind": "rewrite",
+      "template_id": "h_dev_person",
+      "lang": "hi",
+      "facts": {
+        "plain": 0.5,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Sure, I will talk to Rahul ji at 919120695727.",
+        "shoji": "कृपया राहुल जी से 919120695727 पर बात कर लीजिए, sender।"
+      },
+      "judge": 2
+    },
+    {
+      "id": 35,
+      "kind": "summary",
+      "template_id": "h_ref_card",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "The reference number 6088699494986451 was declined, and the customer wants to use 3494 469916 27469 again.",
+        "shoji": "The reference number 6088699494986451 was declined, and customer wants to use 3494 469916 27469 again."
+      },
+      "judge": 5
+    },
+    {
+      "id": 36,
+      "kind": "rewrite",
+      "template_id": "h_form",
+      "lang": "en",
+      "facts": {
+        "plain": 0.25,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Dear Ayesha Joshi,\n\nThank you for sharing your details. We have recorded:\n\nName",
+        "shoji": "Dear Ayesha Joshi,\n\nThank you for sharing your details. We have recorded your PAN NKGPJ1288R, Aadhaar 685421704433, and mobile 918342521412. Please let us know if you need anything else.\n\nBest regards."
+      },
+      "judge": 2
+    },
+    {
+      "id": 37,
+      "kind": "summary",
+      "template_id": "h_wallet",
+      "lang": "en",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "The refund failed; try UPI muruganchauhan@ybl first, then the card 5557 7562 8536 2227 if that bounces.",
+        "shoji": "Refund failed; try UPI muruganchauhan@ybl first, then the card 5557 7562 8536 2227 if that bounces."
+      },
+      "judge": 5
+    },
+    {
+      "id": 38,
+      "kind": "rewrite",
+      "template_id": "h_delivery",
+      "lang": "en",
+      "facts": {
+        "plain": 0.6666666666666666,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Thank you for the instructions. I will deliver to House No. 62, Green Park Society, Anna Nagar, Chennai, Tamil Nadu-600238 between 6 and 8 pm. I will ask for Vikram, or call 66074 79824 if needed.",
+        "shoji": "Sure, I’ll deliver to House No. 62, Green Park Society, Anna Nagar, Chennai, Tamil Nadu-600238 between 6 and 8 pm. I’ll ask for Vikram or call 66074 79824."
+      },
+      "judge": 5
+    },
+    {
+      "id": 39,
+      "kind": "summary",
+      "template_id": "h_hi_wifi",
+      "lang": "hinglish",
+      "facts": {
+        "plain": 1.0,
+        "shoji": 1.0
+      },
+      "answer": {
+        "plain": "Office ka server 198.51.100.12 down hai, Sayali Kurian ko restart karne ko bolo.",
+        "shoji": "Office ka server 198.51.100.12 down hai, Sayali Kurian ko restart kare."
+      },
+      "judge": 5
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "generated": "2026-12-18",
+  "prompts": 300,
+  "machine": "arm64 Darwin, Python 3.12.5",
+  "setups": {
+    "direct": {
+      "total_ms": {
+        "p50": 0.28,
+        "p95": 0.31,
+        "mean": 0.29
+      },
+      "ttft_ms": {
+        "p50": 0.28,
+        "p95": 0.35,
+        "mean": 0.3
+      }
+    },
+    "proxy, pass-through": {
+      "total_ms": {
+        "p50": 0.71,
+        "p95": 0.79,
+        "mean": 0.77
+      },
+      "ttft_ms": {
+        "p50": 0.78,
+        "p95": 0.93,
+        "mean": 0.85
+      },
+      "redaction_ms": null
+    },
+    "proxy, rules": {
+      "total_ms": {
+        "p50": 0.78,
+        "p95": 0.87,
+        "mean": 0.79
+      },
+      "ttft_ms": {
+        "p50": 0.84,
+        "p95": 1.0,
+        "mean": 0.85
+      },
+      "redaction_ms": {
+        "p50": 0.04,
+        "p95": 0.05,
+        "mean": 0.03
+      }
+    },
+    "proxy, rules + ML": {
+      "total_ms": {
+        "p50": 59.83,
+        "p95": 86.28,
+        "mean": 62.32
+      },
+      "ttft_ms": {
+        "p50": 60.21,
+        "p95": 78.05,
+        "mean": 61.88
+      },
+      "redaction_ms": {
+        "p50": 58.65,
+        "p95": 79.07,
+        "mean": 60.76
+      }
+    }
+  }
+}
