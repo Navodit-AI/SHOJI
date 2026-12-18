@@ -121,6 +121,11 @@ capture clean and reusable.
   `RequestRecord.route` ("chat" | "playground"), `SHOJI_AUDIT_DB`, `/api/stats`,
   `/api/requests`, `/api/playground` (detect + redact one text; optional LLM call; returns
   `segments` so the UI needs no offset conversion; never uses the vault).
+- #43: React app in `dashboard/` (Vite + TS, Recharts, Vitest + Testing Library, ESLint).
+  `npm run build` writes to `src/shoji/static/dashboard/` (gitignored); `app.py` mounts it
+  at `/dashboard` (`SHOJI_DASHBOARD_DIR`), or serves a "not built" page; `/` redirects there.
+  CI has a `dashboard` job. Charts: one series each (no categorical palette), animation off.
+  Stage 5 closes with this PR.
 - Remaining work is one milestone, "Finish: Stages 4-7", five issues: #37 (Stage 4 close),
   #42 audit log + dashboard API + playground endpoint, #43 React (Vite + TS) dashboard and
   playground built into `src/shoji/static/dashboard/`, #44 evaluation vs Presidio + answer

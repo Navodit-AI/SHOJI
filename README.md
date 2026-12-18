@@ -8,11 +8,12 @@ response, and keeps an audit log.
 
 Integration is a one-line change: point your OpenAI-compatible client's base URL at SHOJI.
 
-> Status: Stages 1–4 of 7 complete: an OpenAI-compatible proxy with streaming, retries and
+> Status: Stages 1–5 of 7 complete: an OpenAI-compatible proxy with streaming, retries and
 > request logging; rule-based detection of Indian and generic personal-data formats;
 > reversible redaction, including streamed replies and an optional encrypted vault; and a
 > small CPU-friendly NER model for names, addresses and organisations, merged with the
-> rules. Next: audit log and dashboard (Stage 5).
+> rules; and an audit log with a React dashboard and a live playground. Next: evaluation
+> against Presidio (Stage 6).
 
 ## Quickstart
 
@@ -161,6 +162,7 @@ All settings are environment variables, usually set in `.env` (see `.env.example
 | `SHOJI_ML_THRESHOLDS` | `{}` | Per-type overrides of the model's thresholds, as JSON: `{"PERSON": 0.3}` |
 | `SHOJI_AUDIT_DB` | (none) | SQLite audit log for the dashboard; unset = off |
 | `SHOJI_PLAYGROUND_MAX_CHARS` | `5000` | Longest text `/api/playground` accepts |
+| `SHOJI_DASHBOARD_DIR` | `src/shoji/static/dashboard` | Built dashboard served at `/dashboard` |
 | `SHOJI_VAULT_KEY` | (none) | Enables the encrypted vault; `python -m shoji.vault` prints a key |
 | `SHOJI_VAULT_PATH` | `shoji_vault.db` | Vault file (created readable by its owner only) |
 | `SHOJI_VAULT_TTL_HOURS` | `24` | Conversations unused for this long are deleted |
@@ -194,6 +196,36 @@ were caught and how many), never prompt or response content, values or placehold
 The same id is returned in the `X-Request-ID` response header. Send your own `X-Request-ID`
 to correlate SHOJI's logs with your app's.
 
+## Dashboard and playground
+
+![SHOJI dashboard: requests, personal data caught per day and by type, latency, request history](docs/dashboard.png)
+
+A React app served by the proxy at <http://127.0.0.1:8000/dashboard/>. Build it once
+(needs Node.js 20+), then start the proxy with the audit log on:
+
+```bash
+cd dashboard && npm ci && npm run build && cd ..
+SHOJI_AUDIT_DB=shoji_audit.db python -m shoji      # add SHOJI_ML=true for names/addresses
+```
+
+- **Dashboard:** requests, personal data caught, share of requests that contained any,
+  redaction time and errors; catches per day and by type; median and p95 latency for
+  redaction (what SHOJI adds) next to the provider; paged request history. It refreshes
+  every 15 seconds. Each chart has a table view.
+- **Playground** (`#playground`): paste text or pick a synthetic sample. It shows your
+  text with each detection highlighted and labelled, what the LLM would see, and which
+  rule or the NER model found each value. "Send to the LLM" also shows the model's raw
+  reply and what your app receives after restoring. Use made-up data only.
+
+The screenshot above comes from a local run with the NER model on and synthetic traffic
+only: four playground samples (one sent to Groq) and one normal and one streamed chat
+request. Without the audit log, the dashboard explains how to turn it on and the playground
+still works. Without a build, `/dashboard` shows the build command.
+
+For frontend work, `npm run dev` in `dashboard/` serves the app with hot reload and
+forwards `/api` to a proxy on port 8000. `npm test` runs the component tests (Vitest and
+Testing Library), and `npm run lint` and `npm run typecheck` run ESLint and TypeScript.
+
 ## Audit log and dashboard API
 
 Set `SHOJI_AUDIT_DB=shoji_audit.db` to also keep every request record in SQLite (the file
@@ -207,7 +239,7 @@ The dashboard reads three JSON endpoints:
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/stats?since=<ISO time>` | Request and error totals, catches per entity type, per day (with types), and p50/p95 latency for upstream, redaction and total |
+| `GET /api/stats?since=<ISO time>` | Request and error totals, catches per entity type, per day (with types), and p50/p95 latency for upstream, redaction and total (total only over requests that reached the provider) |
 | `GET /api/requests?limit=50&offset=0` | Request history, newest first, each with its counts per type |
 | `POST /api/playground` | What SHOJI does to one text (below) |
 
@@ -360,7 +392,7 @@ data (`--ml` turns the NER model on). It needs `GROQ_API_KEY` and is not run in 
 2. ~~Rule-based detection for structured Indian and generic formats~~ (done)
 3. ~~Redact/restore, including streaming restoration and an encrypted vault~~ (done)
 4. ~~ML-based detection (names, addresses) merged with the rules~~ (done)
-5. Audit log, dashboard and playground
+5. ~~Audit log, dashboard and playground~~ (done)
 6. Evaluation against Presidio; answer quality and latency overhead
 7. NER fine-tuning if evaluation shows gaps; public demo
 

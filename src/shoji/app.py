@@ -10,7 +10,14 @@ from datetime import datetime
 
 import httpx
 from fastapi import FastAPI, Query, Request
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from shoji.audit import AuditLog, empty_stats
@@ -106,6 +113,37 @@ def segments(text: str, entities: list[Entity], mapping: Mapping) -> list[dict]:
     return out
 
 
+_NO_BUILD = """<!doctype html><meta charset="utf-8"><title>SHOJI dashboard</title>
+<body style="font-family: system-ui, sans-serif; max-width: 40rem; margin: 3rem auto">
+<h1>The dashboard is not built</h1>
+<p>Build it once (needs Node.js 20+), then reload this page:</p>
+<pre>cd dashboard &amp;&amp; npm ci &amp;&amp; npm run build</pre>
+<p>The proxy and its <code>/api</code> endpoints work without it.</p></body>"""
+
+
+def _mount_dashboard(app: FastAPI, settings: Settings) -> None:
+    """Serve the built React app at /dashboard, or a page explaining how to build it."""
+    build = settings.shoji_dashboard_dir
+    built = (build / "index.html").is_file()
+
+    @app.get("/", include_in_schema=False)
+    async def root() -> RedirectResponse:
+        return RedirectResponse("/dashboard/")
+
+    if built:
+        app.mount("/dashboard", StaticFiles(directory=build, html=True), name="dashboard")
+        return
+    log.warning(
+        "Dashboard not built (%s missing); run: cd dashboard && npm ci && npm run build",
+        build / "index.html",
+    )
+
+    @app.get("/dashboard", include_in_schema=False)
+    @app.get("/dashboard/{path:path}", include_in_schema=False)
+    async def not_built(path: str = "") -> HTMLResponse:
+        return HTMLResponse(_NO_BUILD, status_code=404)
+
+
 def build_registry(settings: Settings) -> Registry:
     """The rule recognizers, plus the NER model when ``SHOJI_ML`` is on."""
     if not settings.shoji_ml:
@@ -158,6 +196,8 @@ def create_app(
                     audit.close()
 
     app = FastAPI(title="SHOJI", lifespan=lifespan)
+
+    _mount_dashboard(app, settings)
 
     @app.get("/health")
     async def health() -> dict[str, str]:

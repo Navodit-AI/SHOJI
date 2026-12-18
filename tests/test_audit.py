@@ -248,3 +248,11 @@ def test_empty_stats_matches_an_empty_log():
     from shoji.audit import empty_stats
 
     assert empty_stats() == AuditLog(":memory:").stats()
+
+
+def test_total_latency_counts_only_requests_that_reached_the_provider():
+    log = AuditLog(":memory:")
+    log(record("2026-12-11T09:00:00+00:00", upstream_latency_ms=900, total_latency_ms=1000))
+    log(record("2026-12-11T09:01:00+00:00", total_latency_ms=0.3, route="playground"))
+    s = log.stats()
+    assert s["latency_ms"]["total"] == {"p50": 1000.0, "p95": 1000.0}
