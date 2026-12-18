@@ -33,3 +33,8 @@ models/cache/
 # Claude Code local files
 .claude/settings.local.json
 CLAUDE.local.md
+
+# Dashboard: dependencies and the build (made by `npm run build`, served by the proxy)
+dashboard/node_modules/
+dashboard/*.tsbuildinfo
+src/shoji/static/dashboard/

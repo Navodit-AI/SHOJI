@@ -1,10 +1,14 @@
 """Runtime settings, loaded from environment variables and `.env`."""
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from shoji.detect.ml import DEFAULT_MODEL
+
+# Where `npm run build` in dashboard/ writes the React app.
+DASHBOARD_BUILD = Path(__file__).parent / "static" / "dashboard"
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,9 @@ class Settings(BaseSettings):
     shoji_audit_db: str = ""
     # Longest text the playground accepts, in characters.
     shoji_playground_max_chars: int = 5000
+
+    # Built dashboard served at /dashboard (see dashboard/README in the main README).
+    shoji_dashboard_dir: Path = DASHBOARD_BUILD
 
     # Encrypted placeholder vault; unset key = no vault (see shoji/vault.py).
     shoji_vault_key: str = ""

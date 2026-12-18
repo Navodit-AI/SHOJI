@@ -148,8 +148,12 @@ class AuditLog:
         for day, d in days.items():
             d["by_type"] = dict(sorted(by_day_type.get(day, Counter()).items()))
 
-        def lat(i: int) -> dict[str, float | None]:
-            values = [r[i] for r in rows if r[i] is not None]
+        def lat(i: int, reached_upstream: bool = False) -> dict[str, float | None]:
+            values = [
+                r[i]
+                for r in rows
+                if r[i] is not None and (r[4] is not None or not reached_upstream)
+            ]
             return {"p50": percentile(values, 50), "p95": percentile(values, 95)}
 
         return {
@@ -159,7 +163,9 @@ class AuditLog:
             "requests_with_entities": sum(1 for r in rows if r[7]),
             "by_type": dict(by_type.most_common()),
             "by_day": list(days.values()),
-            "latency_ms": {"upstream": lat(4), "redaction": lat(5), "total": lat(6)},
+            # "total" only over requests that reached the provider: a playground run that
+            # never called the LLM would otherwise pull the median down.
+            "latency_ms": {"upstream": lat(4), "redaction": lat(5), "total": lat(6, True)},
         }
 
     def requests(self, limit: int = 50, offset: int = 0) -> dict[str, Any]:
