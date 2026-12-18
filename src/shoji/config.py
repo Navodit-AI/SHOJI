@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     shoji_provider: str = "groq"
+    # Replaces the provider's base URL, e.g. a local OpenAI-compatible server or a mock
+    # upstream for benchmarks. The provider's API key is still used.
+    shoji_base_url: str = ""
     shoji_upstream_timeout: float = 60.0
     # Retries for connection failures and 5xx responses, before any response is sent.
     shoji_upstream_retries: int = 1
@@ -76,4 +79,5 @@ class Settings(BaseSettings):
             known = ", ".join(sorted(PROVIDER_BASE_URLS))
             raise ValueError(f"Unknown provider {name!r}; expected one of: {known}")
         api_key = getattr(self, f"{name}_api_key")
-        return Provider(name=name, base_url=PROVIDER_BASE_URLS[name], api_key=api_key)
+        base_url = self.shoji_base_url.rstrip("/") or PROVIDER_BASE_URLS[name]
+        return Provider(name=name, base_url=base_url, api_key=api_key)

@@ -8,12 +8,13 @@ response, and keeps an audit log.
 
 Integration is a one-line change: point your OpenAI-compatible client's base URL at SHOJI.
 
-> Status: Stages 1–5 of 7 complete: an OpenAI-compatible proxy with streaming, retries and
+> Status: Stages 1–6 of 7 complete: an OpenAI-compatible proxy with streaming, retries and
 > request logging; rule-based detection of Indian and generic personal-data formats;
-> reversible redaction, including streamed replies and an optional encrypted vault; and a
+> reversible redaction, including streamed replies and an optional encrypted vault; a
 > small CPU-friendly NER model for names, addresses and organisations, merged with the
-> rules; and an audit log with a React dashboard and a live playground. Next: evaluation
-> against Presidio (Stage 6).
+> rules; an audit log with a React dashboard and a live playground; and a reproducible
+> evaluation against Presidio (see [Results](#results)). Next: closing the gaps the
+> evaluation found, and a public demo (Stage 7).
 
 ## Quickstart
 
@@ -150,6 +151,7 @@ All settings are environment variables, usually set in `.env` (see `.env.example
 | Variable | Default | Meaning |
 |---|---|---|
 | `SHOJI_PROVIDER` | `groq` | Upstream provider: `groq`, `gemini` or `openrouter` |
+| `SHOJI_BASE_URL` | (provider's) | Replaces the provider's base URL, e.g. a local OpenAI-compatible server |
 | `GROQ_API_KEY` / `GEMINI_API_KEY` / `OPENROUTER_API_KEY` | (none) | Key for the selected provider |
 | `SHOJI_DEFAULT_MODEL` | (none) | Model used when a request omits `model` |
 | `SHOJI_UPSTREAM_TIMEOUT` | `60` | Seconds to wait for the provider before returning 504 |
@@ -374,6 +376,75 @@ App got back:
 Tests and evaluation use only synthetic data from `shoji.synthetic` (fake values, look-alikes
 that must not match, and exact ground-truth spans).
 
+## Results
+
+Every number below comes from a script in `eval/` that writes to `results/`. Synthetic data
+only. The test set (`eval/build_testset.py`, 1,200 samples) has two splits: `dev` uses the
+sentence templates SHOJI was developed against, and `heldout` uses 37 templates written
+only for evaluation. The numbers quoted here are from `heldout`.
+
+**Detection vs Presidio** (`results/detection.md`), F1 with overlap matching:
+
+| | SHOJI rules | SHOJI rules + ML | Presidio, default | Presidio, India recognizers on |
+| --- | ---: | ---: | ---: | ---: |
+| Aadhaar / PAN / GSTIN | 1.00 / 1.00 / 1.00 | 0.92 / 1.00 / 1.00 | 0.00 / 0.00 / 0.00 | 0.95 / 0.96 / 0.98 |
+| IFSC / UPI ID | 1.00 / 1.00 | 1.00 / 1.00 | no recognizer | no recognizer |
+| Phone | 1.00 | 1.00 | 0.85 | 0.87 |
+| Person / Address / Org | - | 0.84 / 0.53 / 0.85 | 0.61 / 0.40 / 0.00 | 0.61 / 0.40 / 0.21 |
+| **Overall F1** | 0.74 | **0.91** | 0.60 | 0.62 |
+| Gold values hidden (any type) | 58% | **95%** | 72% | 91% |
+| Look-alike decoys flagged (lower is better) | **0%** | 7% | 82% | 62% |
+| Hinglish / Devanagari overall F1 | 0.76 / 0.80 | 0.87 / 0.77 | 0.47 / 0.27 | 0.46 / 0.58 |
+
+Presidio gets every advantage: its score threshold is tuned on `dev`, and in the second
+column its PAN, Aadhaar and GSTIN recognizers (shipped disabled), Indian phone numbers and
+organisations are switched on. SHOJI runs with its shipped defaults.
+
+**Answer quality** (`results/answer_quality.md`): 40 tasks (rewrite or summarise a message
+and keep its details), `openai/gpt-oss-20b` on Groq, judged by `openai/gpt-oss-120b`.
+
+| | plain | via SHOJI (rules + ML) |
+| --- | ---: | ---: |
+| Personal-data values kept verbatim in the answer | 0.89 | 0.95 |
+| Placeholders left unrestored | - | 0 of 40 |
+| Judge: same information as the plain answer (4 or 5 out of 5) | - | 85% (mean 4.47) |
+
+Redaction did not cost answer quality on these tasks. The higher "kept" score via SHOJI is
+mostly an artefact of the task: the model copies opaque placeholders exactly but sometimes
+paraphrases or drops real values. The two tasks SHOJI lost were a Devanagari address the
+model split into two placeholders and one empty reply.
+
+**Latency** (`results/latency.md`): 300 held-out prompts against a mock upstream on
+localhost that answers instantly, so only SHOJI's own cost shows.
+
+| setup | p50 | p95 | added vs direct (p50) |
+| --- | ---: | ---: | ---: |
+| proxy, redaction off | 0.7 ms | 0.8 ms | +0.4 ms |
+| proxy, rules | 0.8 ms | 0.9 ms | +0.5 ms |
+| proxy, rules + ML | 59.8 ms | 86.3 ms | +59.5 ms |
+
+Time to first streamed token moves by the same amounts. The ML model peaks at about 2.2 GB of
+memory; the rules need about 60 MB.
+
+**Known gaps** (Stage 7): addresses (F1 0.53, often split into pieces); a small Aadhaar
+loss when the model is on; Devanagari text. The structured-format scores are near perfect
+partly because the test values come from the same generators the rules were written
+against: the held-out split changes the sentences, not the formats.
+
+**Reproduce:**
+
+```bash
+pip install -e ".[ml,eval]" && python -m spacy download en_core_web_lg
+python eval/build_testset.py      # results/testset.jsonl, testset.md
+python eval/compare_presidio.py   # results/detection.{json,md}, about 2 minutes
+python eval/latency.py            # results/latency.{json,md}
+python eval/answer_quality.py --offline   # results/answer_quality.{json,md} from cached replies
+```
+
+`--offline` uses only the provider replies cached in `results/cache/`, so no key is needed.
+Without it, and with `GROQ_API_KEY` set, the script fetches any replies that are missing
+(for example after changing `--model`).
+
 ## Development
 
 ```bash
@@ -393,7 +464,7 @@ data (`--ml` turns the NER model on). It needs `GROQ_API_KEY` and is not run in 
 3. ~~Redact/restore, including streaming restoration and an encrypted vault~~ (done)
 4. ~~ML-based detection (names, addresses) merged with the rules~~ (done)
 5. ~~Audit log, dashboard and playground~~ (done)
-6. Evaluation against Presidio; answer quality and latency overhead
+6. ~~Evaluation against Presidio; answer quality and latency overhead~~ (done)
 7. NER fine-tuning if evaluation shows gaps; public demo
 
 All test and demo data is synthetic. No real personal data is ever sent to an LLM API.
