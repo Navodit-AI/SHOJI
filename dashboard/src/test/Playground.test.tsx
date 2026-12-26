@@ -73,3 +73,25 @@ test("request errors are shown", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Redact" }));
   expect(await screen.findByText("Text is longer than 5000 characters.")).toBeInTheDocument();
 });
+
+test("in the demo only samples can be sent to the LLM", async () => {
+  const calls = stubFetch({ "/api/playground": RESULT });
+  render(<Playground demo />);
+  const box = screen.getByLabelText("Text to redact");
+  const llm = screen.getByRole("checkbox", { name: "Send to the LLM" });
+  expect(llm).toBeEnabled(); // the first sample is preloaded
+  await userEvent.click(llm);
+  expect(screen.queryByLabelText("Model")).not.toBeInTheDocument();
+
+  await userEvent.clear(box);
+  await userEvent.type(box, "My own text");
+  expect(llm).toBeDisabled();
+  expect(llm).not.toBeChecked();
+  expect(screen.getByText(/only the samples go to the LLM/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Redact" }));
+  expect(JSON.parse(String(calls[0].init!.body))).toEqual({
+    text: "My own text",
+    call_llm: false,
+    model: null,
+  });
+});

@@ -99,8 +99,11 @@ class Cached:
         self.client, self.offline, self.calls = client, offline, 0
         CACHE.mkdir(parents=True, exist_ok=True)
 
-    def chat(self, arm: str, url: str, body: dict, headers: dict) -> str:
-        key = hashlib.sha256(json.dumps([arm, body], sort_keys=True).encode()).hexdigest()[:24]
+    def chat(self, arm: str, url: str, body: dict, headers: dict, key_extra: str = "") -> str:
+        """``key_extra`` joins the cache key: for SHOJI, the redacted text the provider gets,
+        so a change in detection means a new call, not a stale reply."""
+        parts = [arm, body] + ([key_extra] if key_extra else [])
+        key = hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:24]
         path = CACHE / f"{key}.json"
         if path.exists():
             return json.loads(path.read_text())["content"]
@@ -198,17 +201,20 @@ def main() -> None:
     parser.add_argument("--model", default="openai/gpt-oss-20b")
     parser.add_argument("--judge-model", default="openai/gpt-oss-120b")
     parser.add_argument("--no-ml", action="store_true", help="SHOJI with rules only")
+    parser.add_argument("--ml-model", help="GLiNER model for SHOJI (default: the shipped one)")
     parser.add_argument("--offline", action="store_true", help="fail instead of calling the API")
     args = parser.parse_args()
 
-    settings = Settings(shoji_ml=not args.no_ml and find_spec("gliner") is not None)
+    ml = not args.no_ml and find_spec("gliner") is not None
+    settings = Settings(shoji_ml=ml, **({"shoji_ml_model": args.ml_model} if args.ml_model else {}))
     key = settings.groq_api_key or os.environ.get("GROQ_API_KEY", "")
     if not key and not args.offline:
         raise SystemExit("GROQ_API_KEY is not set (see .env.example)")
     groq = PROVIDER_BASE_URLS["groq"] + "/chat/completions"
     proxy = f"http://127.0.0.1:{PROXY_PORT}/v1/chat/completions"
     auth = {"Authorization": f"Bearer {key}"}
-    detector = "rules + ML" if settings.shoji_ml else "rules only"
+    detector = f"rules + ML ({settings.shoji_ml_model})" if settings.shoji_ml else "rules only"
+    playground = f"http://127.0.0.1:{PROXY_PORT}/api/playground"
 
     def body(model, prompt):
         return {"model": model, "temperature": 0, "max_tokens": 600,
@@ -220,7 +226,8 @@ def main() -> None:
         for t in tasks(args.n):
             req = body(args.model, t["prompt"])
             plain = api.chat("plain", groq, req, auth)
-            via = api.chat(f"shoji:{detector}", proxy, req, {})
+            redacted = client.post(playground, json={"text": t["prompt"]}).json()["redacted"]
+            via = api.chat("shoji", proxy, req, {}, key_extra=redacted)
             verdict = api.chat(
                 "judge",
                 groq,

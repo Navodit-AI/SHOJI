@@ -5,7 +5,7 @@ import { SAMPLES } from "../samples";
 
 const PLACEHOLDER = /(<[A-Z][A-Z_]*_\d+>)/g;
 
-export default function Playground() {
+export default function Playground({ demo = false }: { demo?: boolean }) {
   const [text, setText] = useState(SAMPLES[0].text);
   const [callLlm, setCallLlm] = useState(false);
   const [model, setModel] = useState("");
@@ -13,11 +13,15 @@ export default function Playground() {
   const [result, setResult] = useState<PlaygroundResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // In the public demo only the synthetic samples may go to the LLM (see shoji/demo.py).
+  const llmAllowed = !demo || SAMPLES.some((s) => s.text === text.trim());
+  const sendToLlm = callLlm && llmAllowed;
+
   async function run() {
     setBusy(true);
     setError(null);
     try {
-      setResult(await runPlayground(text, callLlm, model.trim() || undefined));
+      setResult(await runPlayground(text, sendToLlm, (!demo && model.trim()) || undefined));
     } catch (e) {
       setResult(null);
       setError(e instanceof Error ? e.message : String(e));
@@ -50,12 +54,16 @@ export default function Playground() {
           <label className="row small" style={{ gap: 6 }}>
             <input
               type="checkbox"
-              checked={callLlm}
+              checked={sendToLlm}
+              disabled={!llmAllowed}
               onChange={(e) => setCallLlm(e.target.checked)}
             />
             Send to the LLM
           </label>
-          {callLlm && (
+          {demo && !llmAllowed && (
+            <span className="small muted">In the demo, only the samples go to the LLM.</span>
+          )}
+          {callLlm && !demo && (
             <input
               type="text"
               aria-label="Model"

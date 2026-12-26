@@ -150,6 +150,7 @@ All settings are environment variables, usually set in `.env` (see `.env.example
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `SHOJI_HOST` / `SHOJI_PORT` | `127.0.0.1` / `8000` | Where `python -m shoji` listens |
 | `SHOJI_PROVIDER` | `groq` | Upstream provider: `groq`, `gemini` or `openrouter` |
 | `SHOJI_BASE_URL` | (provider's) | Replaces the provider's base URL, e.g. a local OpenAI-compatible server |
 | `GROQ_API_KEY` / `GEMINI_API_KEY` / `OPENROUTER_API_KEY` | (none) | Key for the selected provider |
@@ -165,6 +166,9 @@ All settings are environment variables, usually set in `.env` (see `.env.example
 | `SHOJI_AUDIT_DB` | (none) | SQLite audit log for the dashboard; unset = off |
 | `SHOJI_PLAYGROUND_MAX_CHARS` | `5000` | Longest text `/api/playground` accepts |
 | `SHOJI_DASHBOARD_DIR` | `src/shoji/static/dashboard` | Built dashboard served at `/dashboard` |
+| `SHOJI_DEMO` | `false` | Public demo mode (see [Public demo](#public-demo)) |
+| `SHOJI_DEMO_LLM_PER_IP_PER_HOUR` / `SHOJI_DEMO_LLM_PER_MINUTE` | `10` / `15` | Demo LLM-call limits, per visitor and overall |
+| `SHOJI_DEMO_MAX_TOKENS` | `400` | Longest reply the demo asks the provider for |
 | `SHOJI_VAULT_KEY` | (none) | Enables the encrypted vault; `python -m shoji.vault` prints a key |
 | `SHOJI_VAULT_PATH` | `shoji_vault.db` | Vault file (created readable by its owner only) |
 | `SHOJI_VAULT_TTL_HOURS` | `24` | Conversations unused for this long are deleted |
@@ -444,6 +448,31 @@ python eval/answer_quality.py --offline   # results/answer_quality.{json,md} fro
 `--offline` uses only the provider replies cached in `results/cache/`, so no key is needed.
 Without it, and with `GROQ_API_KEY` set, the script fetches any replies that are missing
 (for example after changing `--model`).
+
+## Public demo
+
+The demo is the dashboard and playground with rules + ML detection, built from the
+`Dockerfile` and hosted free on Hugging Face Spaces. `SHOJI_DEMO=true` (set in the image)
+makes a shared deployment safe to leave open:
+
+- `/v1/chat/completions` returns 403, so the provider key can't be used as an open proxy.
+- Any text can be detected and redacted, but only the built-in synthetic samples are sent
+  to the LLM, with the default model, at most `SHOJI_DEMO_LLM_PER_IP_PER_HOUR` per visitor
+  and `SHOJI_DEMO_LLM_PER_MINUTE` overall.
+- The dashboard shows a "never paste real personal data" banner.
+
+Run the same image locally (needs Docker):
+
+```bash
+docker build -t shoji . && docker run -p 7860:7860 -e GROQ_API_KEY=... shoji
+# open http://localhost:7860
+```
+
+Publish or update the Space (needs `pip install huggingface_hub` and `hf auth login`):
+
+```bash
+python scripts/push_space.py <user>/shoji --set-groq-secret
+```
 
 ## Development
 

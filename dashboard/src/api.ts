@@ -86,6 +86,16 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+export interface AppConfig {
+  demo: boolean;
+  default_model: string | null;
+  ml: boolean;
+}
+
+export function getConfig(): Promise<AppConfig> {
+  return call<AppConfig>("/api/config");
+}
+
 export function getStats(since?: Date): Promise<Stats> {
   const q = since ? `?since=${encodeURIComponent(since.toISOString())}` : "";
   return call<Stats>(`/api/stats${q}`);
