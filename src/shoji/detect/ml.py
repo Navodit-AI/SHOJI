@@ -88,6 +88,12 @@ class NerRecognizer(Recognizer):
     A ``PERSON`` span loses any honorific in front ("Shri", "Dr.") and any "-ji" or "sahab"
     after it, which are not personal data and would give "Shri Neha" and "Neha" different
     placeholders.
+
+    A ``PERSON`` or ``ORG`` span that is only a role word ("name", "sender", "customer",
+    "bank"), in any case, is dropped: such words refer to someone without identifying them,
+    and the model tags them most often in instructions ("keep every name", "reply to its
+    sender"). Only whole-span matches are dropped, so "Customer Neha" keeps "Neha" via the
+    model and lowercase Hinglish names ("rahul ko bolo") are untouched.
     """
 
     learned = True
@@ -135,7 +141,7 @@ class NerRecognizer(Recognizer):
                 start, end = _strip(chunk, raw.start, raw.end)
                 if entity_type == EntityType.PERSON:
                     start, end = _trim_titles(chunk, start, end)
-                if start == end:
+                if start == end or _is_role_word(entity_type, chunk[start:end]):
                     continue
                 key = (entity_type, w_start + start, w_start + end)
                 best[key] = max(best.get(key, 0.0), raw.score)
@@ -149,6 +155,26 @@ class NerRecognizer(Recognizer):
 # A digit or a comma: "Kaloor Stadium, Kochi" and "Lane 5" can be addresses, a bare
 # "New Delhi" or "T. Shetty" cannot (Stage 6: the model's ADDRESS false positives).
 _ADDRESS_SHAPE = re.compile(r"[0-9०-९,]")
+
+
+# Words that refer to a person or organisation without naming one (results/answer_quality:
+# GLiNER tagged "name" and "sender" in the task instructions of 11 of 40 prompts).
+_ROLE_WORDS: dict[str, frozenset[str]] = {
+    EntityType.PERSON: frozenset(
+        "name names sender recipient receiver customer customers client user users person "
+        "people someone somebody anyone everyone sir madam maam ma'am friend caller owner "
+        "member applicant beneficiary manager admin agent author reader you me "
+        "bhai bhaiya didi yaar aunty uncle beta".split()
+    ),
+    EntityType.ORG: frozenset(
+        "bank company office team support vendor department management organisation "
+        "organization firm business shop store".split()
+    ),
+}
+
+
+def _is_role_word(entity_type: str, span: str) -> bool:
+    return span.casefold().rstrip(".") in _ROLE_WORDS.get(entity_type, frozenset())
 
 
 _JOINABLE_GAP = re.compile(r"[\s,\-–]*")
