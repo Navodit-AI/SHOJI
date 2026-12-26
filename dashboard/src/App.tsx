@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getConfig, type AppConfig } from "./api";
 import Dashboard from "./components/Dashboard";
 import Playground from "./components/Playground";
 
@@ -8,6 +9,12 @@ export default function App() {
   const [tab, setTab] = useState<Tab>(
     window.location.hash === "#playground" ? "playground" : "dashboard",
   );
+  const [config, setConfig] = useState<AppConfig | null>(null);
+  useEffect(() => {
+    getConfig()
+      .then(setConfig)
+      .catch(() => setConfig(null));
+  }, []);
   const choose = (t: Tab) => {
     setTab(t);
     window.history.replaceState(null, "", `#${t}`);
@@ -25,7 +32,15 @@ export default function App() {
           ))}
         </nav>
       </header>
-      <main>{tab === "dashboard" ? <Dashboard /> : <Playground />}</main>
+      {config?.demo && (
+        <p className="demo-banner" role="note">
+          Public demo. Never paste real personal data: text is processed on a shared server.
+          Only the built-in synthetic samples can be sent to the LLM.
+        </p>
+      )}
+      <main>
+        {tab === "dashboard" ? <Dashboard /> : <Playground demo={config?.demo ?? false} />}
+      </main>
     </div>
   );
 }

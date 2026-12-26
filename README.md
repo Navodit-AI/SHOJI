@@ -150,6 +150,7 @@ All settings are environment variables, usually set in `.env` (see `.env.example
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `SHOJI_HOST` / `SHOJI_PORT` | `127.0.0.1` / `8000` | Where `python -m shoji` listens |
 | `SHOJI_PROVIDER` | `groq` | Upstream provider: `groq`, `gemini` or `openrouter` |
 | `SHOJI_BASE_URL` | (provider's) | Replaces the provider's base URL, e.g. a local OpenAI-compatible server |
 | `GROQ_API_KEY` / `GEMINI_API_KEY` / `OPENROUTER_API_KEY` | (none) | Key for the selected provider |
@@ -165,6 +166,9 @@ All settings are environment variables, usually set in `.env` (see `.env.example
 | `SHOJI_AUDIT_DB` | (none) | SQLite audit log for the dashboard; unset = off |
 | `SHOJI_PLAYGROUND_MAX_CHARS` | `5000` | Longest text `/api/playground` accepts |
 | `SHOJI_DASHBOARD_DIR` | `src/shoji/static/dashboard` | Built dashboard served at `/dashboard` |
+| `SHOJI_DEMO` | `false` | Public demo mode (see [Public demo](#public-demo)) |
+| `SHOJI_DEMO_LLM_PER_IP_PER_HOUR` / `SHOJI_DEMO_LLM_PER_MINUTE` | `10` / `15` | Demo LLM-call limits, per visitor and overall |
+| `SHOJI_DEMO_MAX_TOKENS` | `400` | Longest reply the demo asks the provider for |
 | `SHOJI_VAULT_KEY` | (none) | Enables the encrypted vault; `python -m shoji.vault` prints a key |
 | `SHOJI_VAULT_PATH` | `shoji_vault.db` | Vault file (created readable by its owner only) |
 | `SHOJI_VAULT_TTL_HOURS` | `24` | Conversations unused for this long are deleted |
@@ -379,64 +383,86 @@ that must not match, and exact ground-truth spans).
 ## Results
 
 Every number below comes from a script in `eval/` that writes to `results/`. Synthetic data
-only. The test set (`eval/build_testset.py`, 1,200 samples) has two splits: `dev` uses the
-sentence templates SHOJI was developed against, and `heldout` uses 37 templates written
-only for evaluation. The numbers quoted here are from `heldout`.
+only. The test set (`eval/build_testset.py`, 1,266 samples) has four splits: `dev` uses the
+sentence templates SHOJI was developed against; `heldout` uses 37 templates written only for
+evaluation; `handwritten` (36 sentences) covers address styles the generator lacks; `blind`
+(30 sentences of names, organisations and role-word traps) was written before any
+fine-tuning. The headline numbers are from `heldout`.
 
-**Detection vs Presidio** (`results/detection.md`), F1 with overlap matching:
+**Detection vs Presidio** (`results/detection.md`), `heldout`, F1 with overlap matching:
 
 | | SHOJI rules | SHOJI rules + ML | Presidio, default | Presidio, India recognizers on |
 | --- | ---: | ---: | ---: | ---: |
-| Aadhaar / PAN / GSTIN | 1.00 / 1.00 / 1.00 | 0.92 / 1.00 / 1.00 | 0.00 / 0.00 / 0.00 | 0.95 / 0.96 / 0.98 |
+| Aadhaar / PAN / GSTIN | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.00 / 0.00 / 0.00 | 0.95 / 0.96 / 0.98 |
 | IFSC / UPI ID | 1.00 / 1.00 | 1.00 / 1.00 | no recognizer | no recognizer |
 | Phone | 1.00 | 1.00 | 0.85 | 0.87 |
-| Person / Address / Org | - | 0.84 / 0.53 / 0.85 | 0.61 / 0.40 / 0.00 | 0.61 / 0.40 / 0.21 |
-| **Overall F1** | 0.74 | **0.91** | 0.60 | 0.62 |
-| Gold values hidden (any type) | 58% | **95%** | 72% | 91% |
-| Look-alike decoys flagged (lower is better) | **0%** | 7% | 82% | 62% |
-| Hinglish / Devanagari overall F1 | 0.76 / 0.80 | 0.87 / 0.77 | 0.47 / 0.27 | 0.46 / 0.58 |
+| Person / Address / Org | - / 1.00 / - | 0.87 / 1.00 / 0.98 | 0.61 / 0.40 / 0.00 | 0.61 / 0.40 / 0.21 |
+| **Overall F1** | 0.79 | **0.96** | 0.60 | 0.62 |
+| Gold values hidden (any type) | 65% | **97%** | 72% | 91% |
+| Look-alike decoys flagged (lower is better) | **0%** | **0%** | 82% | 62% |
+| Hinglish / Devanagari overall F1 | 0.80 / 0.91 | 0.95 / 0.85 | 0.47 / 0.27 | 0.46 / 0.58 |
 
 Presidio gets every advantage: its score threshold is tuned on `dev`, and in the second
 column its PAN, Aadhaar and GSTIN recognizers (shipped disabled), Indian phone numbers and
 organisations are switched on. SHOJI runs with its shipped defaults.
+
+Read the person, address and org scores with care. Heldout addresses come from the same
+generator the PIN-anchored address rule was written against, so 1.00 is the ceiling. The
+hand-written splits are the honest check:
+
+| | SHOJI rules + ML | Presidio, default | Presidio, India recognizers on |
+| --- | ---: | ---: | ---: |
+| `handwritten`: Person / Address / Org F1 | 0.71 / 0.97 / 0.57 | 0.47 / 0.68 / 0.00 | 0.47 / 0.68 / 0.07 |
+| `handwritten`: overall F1 | **0.88** | 0.61 | 0.52 |
+| `blind`: Person / Org F1 | 0.73 / 0.78 | 0.71 / 0.00 | 0.71 / 0.56 |
+| `blind`: overall F1 | **0.74** | 0.61 | 0.67 |
+
+The model's PERSON and ORG spans that are only a role word ("name", "sender", "customer",
+"office", "bank") are dropped, since such words identify no one. Most of the heldout org
+gain from this filter (0.85 to 0.98) comes from three words that recur in its templates
+("office" 16 times, "customer" 16, "bank" 5), so it says more about those templates than
+about org detection in general.
 
 **Answer quality** (`results/answer_quality.md`): 40 tasks (rewrite or summarise a message
 and keep its details), `openai/gpt-oss-20b` on Groq, judged by `openai/gpt-oss-120b`.
 
 | | plain | via SHOJI (rules + ML) |
 | --- | ---: | ---: |
-| Personal-data values kept verbatim in the answer | 0.89 | 0.95 |
+| Personal-data values kept verbatim in the answer | 0.89 | 0.99 |
 | Placeholders left unrestored | - | 0 of 40 |
-| Judge: same information as the plain answer (4 or 5 out of 5) | - | 85% (mean 4.47) |
+| Empty replies | 1 | 0 |
+| Judge: same information as the plain answer (4 or 5 out of 5) | - | 95% (mean 4.83) |
 
 Redaction did not cost answer quality on these tasks. The higher "kept" score via SHOJI is
 mostly an artefact of the task: the model copies opaque placeholders exactly but sometimes
-paraphrases or drops real values. The two tasks SHOJI lost were a Devanagari address the
-model split into two placeholders and one empty reply.
+paraphrases or drops real values. An empty reply means the model spent its whole
+600-token budget on reasoning (`finish_reason: length`).
 
 **Latency** (`results/latency.md`): 300 held-out prompts against a mock upstream on
 localhost that answers instantly, so only SHOJI's own cost shows.
 
 | setup | p50 | p95 | added vs direct (p50) |
 | --- | ---: | ---: | ---: |
-| proxy, redaction off | 0.7 ms | 0.8 ms | +0.4 ms |
-| proxy, rules | 0.8 ms | 0.9 ms | +0.5 ms |
-| proxy, rules + ML | 59.8 ms | 86.3 ms | +59.5 ms |
+| proxy, redaction off | 0.7 ms | 0.7 ms | +0.4 ms |
+| proxy, rules | 0.7 ms | 0.8 ms | +0.4 ms |
+| proxy, rules + ML | 56.0 ms | 62.5 ms | +55.7 ms |
 
-Time to first streamed token moves by the same amounts. The ML model peaks at about 2.2 GB of
-memory; the rules need about 60 MB.
+Time to first streamed token moves by the same amounts. The ML overhead depends on what
+else the machine is doing: three runs on the same laptop on the same day gave +56, +65 and
++84 ms (p50); the table is the run with nothing else open. The ML model peaks at about
+2.3 GB of memory; the rules need about 60 MB.
 
-**Known gaps** (Stage 7): addresses (F1 0.53, often split into pieces); a small Aadhaar
-loss when the model is on; Devanagari text. The structured-format scores are near perfect
-partly because the test values come from the same generators the rules were written
-against: the held-out split changes the sentences, not the formats.
+**Known gaps:** names and organisations in hand-written text (person F1 0.71, org 0.57);
+Devanagari on the hand-written splits (overall F1 0.57 and 0.00); and the structured-format
+scores are near perfect partly because the test values come from the same generators the
+rules were written against: the held-out split changes the sentences, not the formats.
 
 **Reproduce:**
 
 ```bash
 pip install -e ".[ml,eval]" && python -m spacy download en_core_web_lg
 python eval/build_testset.py      # results/testset.jsonl, testset.md
-python eval/compare_presidio.py   # results/detection.{json,md}, about 2 minutes
+python eval/compare_presidio.py   # results/detection.{json,md}, about 4 minutes
 python eval/latency.py            # results/latency.{json,md}
 python eval/answer_quality.py --offline   # results/answer_quality.{json,md} from cached replies
 ```
@@ -444,6 +470,31 @@ python eval/answer_quality.py --offline   # results/answer_quality.{json,md} fro
 `--offline` uses only the provider replies cached in `results/cache/`, so no key is needed.
 Without it, and with `GROQ_API_KEY` set, the script fetches any replies that are missing
 (for example after changing `--model`).
+
+## Public demo
+
+The demo is the dashboard and playground with rules + ML detection, built from the
+`Dockerfile` and hosted free on Hugging Face Spaces. `SHOJI_DEMO=true` (set in the image)
+makes a shared deployment safe to leave open:
+
+- `/v1/chat/completions` returns 403, so the provider key can't be used as an open proxy.
+- Any text can be detected and redacted, but only the built-in synthetic samples are sent
+  to the LLM, with the default model, at most `SHOJI_DEMO_LLM_PER_IP_PER_HOUR` per visitor
+  and `SHOJI_DEMO_LLM_PER_MINUTE` overall.
+- The dashboard shows a "never paste real personal data" banner.
+
+Run the same image locally (needs Docker):
+
+```bash
+docker build -t shoji . && docker run -p 7860:7860 -e GROQ_API_KEY=... shoji
+# open http://localhost:7860
+```
+
+Publish or update the Space (needs `pip install huggingface_hub` and `hf auth login`):
+
+```bash
+python scripts/push_space.py <user>/shoji --set-groq-secret
+```
 
 ## Development
 

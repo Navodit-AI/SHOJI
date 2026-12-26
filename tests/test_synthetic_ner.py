@@ -133,12 +133,15 @@ def test_name_lists_are_ascii_and_unique():
         assert all(n.isascii() and n.isalpha() for n in names)
 
 
-def test_rule_recognizers_stay_silent_on_names_and_addresses():
-    """No rule-based detection may land on a name, address or organisation."""
+def test_rule_recognizers_stay_silent_on_names_and_organisations():
+    """No rule-based detection may land on a name or organisation, and only the address
+    rule may land on an address."""
     from shoji.detect import detect
 
     for s in SAMPLES:
         ner_spans = [g for g in s.spans if g.type in NER_TYPES]
         for e in detect(s.text):
             for g in ner_spans:
+                if e.type == g.type == EntityType.ADDRESS:
+                    continue
                 assert e.end <= g.start or g.end <= e.start, (s.template_id, e, g)

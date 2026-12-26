@@ -3,6 +3,7 @@
     python eval/build_testset.py            # once, writes results/testset.jsonl
     python eval/compare_presidio.py         # all systems
     python eval/compare_presidio.py --systems shoji_rules presidio_default
+    python eval/compare_presidio.py --ft-model <user>/shoji-gliner-pii-in   # adds shoji_ml_ft
 
 Needs the ``[eval]`` extra (Presidio + the spaCy model) and, for ``shoji_ml``, the ``[ml]``
 extra. Writes results/detection.json and results/detection.md. Synthetic data only; nothing
@@ -33,6 +34,7 @@ any detection overlaps (``decoys flagged``, lower is better).
 
 import argparse
 import json
+import os
 import resource
 import subprocess
 import sys
@@ -51,10 +53,14 @@ from shoji.detect.entity import EntityType  # noqa: E402
 from shoji.detect.metrics import TypeScore, score_spans  # noqa: E402
 
 RESULTS = Path(__file__).resolve().parent.parent / "results"
-SYSTEMS = ("shoji_rules", "shoji_ml", "presidio_default", "presidio_india")
+SYSTEMS = ("shoji_rules", "shoji_ml", "shoji_ml_no_pin", "presidio_default", "presidio_india")
+FT_SYSTEM = "shoji_ml_ft"  # only with --ft-model
+FT_ENV = "SHOJI_EVAL_FT_MODEL"
 LABELS = {
     "shoji_rules": "SHOJI rules",
     "shoji_ml": "SHOJI rules + ML",
+    "shoji_ml_no_pin": "SHOJI rules + ML, no PIN address rule",
+    FT_SYSTEM: "SHOJI rules + fine-tuned ML",
     "presidio_default": "Presidio (default)",
     "presidio_india": "Presidio (India recognizers on)",
 }
@@ -73,19 +79,24 @@ PRESIDIO_MAP = {
 }
 THRESHOLDS = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 MATCHES = ("exact", "overlap")
-SPLITS = ("dev", "heldout")
+SPLITS = ("dev", "heldout", "handwritten", "blind")
 SELECT_BY = "overlap"  # match kind used to pick a Presidio threshold on dev
 
 
 # --- workers (each runs in its own process) ---------------------------------------------
 
 
-def _shoji(ml: bool):
+def _shoji(ml: bool, pin_rule: bool = True, model: str | None = None):
     from shoji.app import build_registry
     from shoji.config import Settings
+    from shoji.detect import Registry
 
     settings = Settings(_env_file=None, shoji_ml=ml)
+    if model:
+        settings = Settings(_env_file=None, shoji_ml=ml, shoji_ml_model=model)
     registry = build_registry(settings)
+    if not pin_rule:  # ablation: what the PIN-anchored address rule adds
+        registry = Registry(r for r in registry.recognizers if r.name != "address_in")
     registry.warm_up()
 
     def run(text):
@@ -173,6 +184,8 @@ def worker(system: str, out: Path) -> None:
     run = {
         "shoji_rules": lambda: _shoji(False),
         "shoji_ml": lambda: _shoji(True),
+        "shoji_ml_no_pin": lambda: _shoji(True, pin_rule=False),
+        FT_SYSTEM: lambda: _shoji(True, model=os.environ[FT_ENV]),
         "presidio_default": lambda: _presidio(False),
         "presidio_india": lambda: _presidio(True),
     }[system]()
@@ -199,11 +212,12 @@ def worker(system: str, out: Path) -> None:
     )
 
 
-def run_system(system: str) -> dict:
+def run_system(system: str, ft_model: str | None = None) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "out.json"
+        env = {**os.environ, **({FT_ENV: ft_model} if ft_model else {})}
         subprocess.run(
-            [sys.executable, __file__, "--worker", system, "--out", str(out)], check=True
+            [sys.executable, __file__, "--worker", system, "--out", str(out)], check=True, env=env
         )
         return json.loads(out.read_text())
 
@@ -314,10 +328,13 @@ def markdown(report: dict) -> str:
         f"Written by `python eval/compare_presidio.py` on {report['generated']}. Synthetic test",
         f"set from `eval/build_testset.py` ({report['testset']['samples']} samples). The",
         "`heldout` split uses sentence templates written only for evaluation, so it is the",
-        "number to quote; `dev` is the split SHOJI was developed against.",
+        "number to quote; `handwritten` (36 hand-written sentences, address styles the",
+        "generator lacks) is the clean check for addresses; `blind` (30 hand-written sentences",
+        "of names, organisations and role-word traps, written before fine-tuning) is the clean",
+        "check for names and organisations; `dev` is the split SHOJI was developed against.",
         "",
     ]
-    for sp in ("heldout", "dev"):
+    for sp in ("heldout", "handwritten", "blind", "dev"):
         lines += [f"## {sp}: F1 per type (overlap match)", "", head, rule]
         for t in (*TYPES, "ALL"):
             cells = []
@@ -387,7 +404,8 @@ def _version(pkg: str) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--systems", nargs="+", choices=SYSTEMS, default=list(SYSTEMS))
-    parser.add_argument("--worker", choices=SYSTEMS, help=argparse.SUPPRESS)
+    parser.add_argument("--ft-model", help="a fine-tuned GLiNER (Hub id or path) to add")
+    parser.add_argument("--worker", choices=(*SYSTEMS, FT_SYSTEM), help=argparse.SUPPRESS)
     parser.add_argument("--out", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.worker:
@@ -395,9 +413,14 @@ def main() -> None:
         return
     rows = load()
     systems = {}
-    for s in args.systems:
+    names = list(args.systems)
+    if args.ft_model:
+        names.insert(names.index("shoji_ml") + 1 if "shoji_ml" in names else 0, FT_SYSTEM)
+    for s in names:
         print(f"running {LABELS[s]} ...", flush=True)
-        systems[s] = evaluate(s, run_system(s), rows)
+        systems[s] = evaluate(s, run_system(s, args.ft_model), rows)
+        if s == FT_SYSTEM:
+            systems[s]["model"] = args.ft_model
     cpu = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"],
                          capture_output=True, text=True).stdout.strip()  # fmt: skip
     report = {

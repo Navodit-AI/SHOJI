@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 from shoji.audit import AuditLog, empty_stats
 from shoji.capture import Capture, RequestRecord, request_id_from
 from shoji.config import Settings
+from shoji.demo import RateLimiter, client_ip, is_sample
 from shoji.detect import Entity, Registry, default_registry
 from shoji.redact import Mapping, redact, redact_messages, restore
 from shoji.streaming import MID_STREAM_ERROR, SseRestorer, relay
@@ -198,6 +199,25 @@ def create_app(
     app = FastAPI(title="SHOJI", lifespan=lifespan)
 
     _mount_dashboard(app, settings)
+    limiter = (
+        RateLimiter(
+            settings.shoji_demo_llm_per_ip_per_hour,
+            3600,
+            settings.shoji_demo_llm_per_minute,
+            60,
+        )
+        if settings.shoji_demo
+        else None
+    )
+
+    @app.get("/api/config")
+    async def config() -> dict:
+        """What the dashboard needs to know about this deployment."""
+        return {
+            "demo": settings.shoji_demo,
+            "default_model": settings.shoji_default_model,
+            "ml": registry.learned,
+        }
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -251,12 +271,28 @@ def create_app(
             "llm": None,
         }
         status = 200
-        if req.call_llm:
+        if req.call_llm and settings.shoji_demo:
+            refusal = _demo_refusal(req, request)
+            if refusal is not None:
+                record.error_type = "demo_limit"
+                result["llm"], status = refusal
+        if req.call_llm and status == 200:
             result["llm"], status = await _playground_llm(request, record, redacted, mapping)
         capture.finish(record, status)
         response = JSONResponse(result, status_code=status)
         response.headers[REQUEST_ID_HEADER] = record.request_id
         return response
+
+    def _demo_refusal(req: PlaygroundRequest, request: Request) -> tuple[dict, int] | None:
+        """Why the public demo won't send this text to the LLM, or None if it will."""
+        if not is_sample(req.text):
+            return {"error": "In the public demo only the samples are sent to the LLM."}, 403
+        if req.model and req.model != settings.shoji_default_model:
+            return {"error": "The public demo uses its default model only."}, 403
+        assert limiter is not None
+        if not limiter.allow(client_ip(request)):
+            return {"error": "The demo's LLM limit is reached; try again later."}, 429
+        return None
 
     async def _playground_llm(
         request: Request, record: RequestRecord, redacted: str, mapping: Mapping
@@ -268,7 +304,11 @@ def create_app(
         upstream_request = upstream.build_request(
             "POST",
             "/chat/completions",
-            json={"model": record.model, "messages": [{"role": "user", "content": redacted}]},
+            json={
+                "model": record.model,
+                "messages": [{"role": "user", "content": redacted}],
+                **({"max_tokens": settings.shoji_demo_max_tokens} if settings.shoji_demo else {}),
+            },
             headers={"Authorization": f"Bearer {provider.api_key}"},
         )
         try:
@@ -299,6 +339,12 @@ def create_app(
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request) -> Response:
+        if settings.shoji_demo:
+            return _error(
+                403,
+                "The proxy endpoint is disabled in the public demo; run SHOJI locally to use it.",
+                "demo_disabled",
+            )
         record = RequestRecord(
             request_id=request_id_from(request.headers.get(REQUEST_ID_HEADER)),
             provider=provider.name,

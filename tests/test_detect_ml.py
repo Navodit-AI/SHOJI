@@ -79,8 +79,16 @@ def test_only_join_types_are_joined():
 
 
 def test_pieces_with_words_between_are_not_joined():
-    backend = FakeBackend({"MG Road": "address", "Pune": "address"})
-    assert len(list(NerRecognizer(backend).analyze("MG Road and then Pune"))) == 2
+    backend = FakeBackend({"12 MG Road": "address", "Pune 411001": "address"})
+    assert len(list(NerRecognizer(backend).analyze("12 MG Road and then Pune 411001"))) == 2
+
+
+def test_a_bare_place_is_not_an_address():
+    backend = FakeBackend({"New Delhi": "address", "Kaloor Stadium, Kochi": "address"})
+    found = [
+        e.text for e in NerRecognizer(backend).analyze("New Delhi, near Kaloor Stadium, Kochi")
+    ]
+    assert found == ["Kaloor Stadium, Kochi"]
 
 
 def test_span_edges_are_trimmed():
@@ -201,3 +209,21 @@ def test_rules_and_model_together_on_synthetic_set(capsys):
     with capsys.disabled():
         print("\nrules + model, 150 synthetic samples (seed 36):\n" + format_report(scores))
     assert {EntityType.PERSON, EntityType.PAN} <= set(scores)
+
+
+def test_role_words_are_not_names():
+    backend = FakeBackend({"name": "person", "Sender": "person", "Neha": "person",
+                           "bank": "organization", "Acme Bank": "organization"})  # fmt: skip
+    r = NerRecognizer(backend)
+    text = "Keep every name. Sender: Neha, from the bank, not Acme Bank."
+    assert run(r, text) == [(EntityType.PERSON, "Neha", 25), (EntityType.ORG, "Acme Bank", 50)]
+
+
+def test_role_word_filter_is_per_type_and_whole_span():
+    backend = FakeBackend({"Customer Neha": "person", "rahul": "person", "Support": "person",
+                           "team": "organization"})  # fmt: skip
+    r = NerRecognizer(backend)
+    text = "Customer Neha and rahul ko bolo; Support from the team."
+    # A role word inside a longer span is kept; lowercase names are kept; "support" is
+    # only a role word for ORG, "team" is one for ORG.
+    assert [t for _, t, _ in run(r, text)] == ["Customer Neha", "rahul", "Support"]

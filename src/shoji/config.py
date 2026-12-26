@@ -31,6 +31,10 @@ PROVIDER_BASE_URLS: dict[str, str] = {
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # Where `python -m shoji` listens. 0.0.0.0 exposes it beyond this machine (containers).
+    shoji_host: str = "127.0.0.1"
+    shoji_port: int = 8000
+
     shoji_provider: str = "groq"
     # Replaces the provider's base URL, e.g. a local OpenAI-compatible server or a mock
     # upstream for benchmarks. The provider's API key is still used.
@@ -60,6 +64,13 @@ class Settings(BaseSettings):
     shoji_audit_db: str = ""
     # Longest text the playground accepts, in characters.
     shoji_playground_max_chars: int = 5000
+
+    # Public demo mode (see shoji/demo.py): proxy endpoint off; the playground sends only
+    # the built-in synthetic samples to the LLM, with the default model, rate-limited.
+    shoji_demo: bool = False
+    shoji_demo_llm_per_ip_per_hour: int = 10
+    shoji_demo_llm_per_minute: int = 15  # across all visitors
+    shoji_demo_max_tokens: int = 400
 
     # Built dashboard served at /dashboard (see dashboard/README in the main README).
     shoji_dashboard_dir: Path = DASHBOARD_BUILD
