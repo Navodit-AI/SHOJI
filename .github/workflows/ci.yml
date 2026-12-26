@@ -36,3 +36,30 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  docker:
+    # Builds the public-demo image and checks it from the outside (scripts/smoke_demo.py).
+    # No provider key: the smoke test makes no LLM calls.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: shoji:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - run: docker run -d --name shoji -p 7860:7860 shoji:ci
+      - name: Runs as the non-root user Spaces expects
+        run: test "$(docker exec shoji id -u)" = 1000
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - run: python scripts/smoke_demo.py http://localhost:7860 --timeout 300
+      - name: Container logs
+        if: always()
+        run: docker logs shoji
