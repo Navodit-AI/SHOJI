@@ -490,6 +490,9 @@ docker build -t shoji . && docker run -p 7860:7860 -e GROQ_API_KEY=... shoji
 # open http://localhost:7860
 ```
 
+CI builds this image and runs `scripts/smoke_demo.py` against it; run the same check
+against a local container or the Space with `python scripts/smoke_demo.py <base-url>`.
+
 Publish or update the Space (needs `pip install huggingface_hub` and `hf auth login`):
 
 ```bash

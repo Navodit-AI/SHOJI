@@ -134,11 +134,19 @@ capture clean and reusable.
   cached in results/cache/, `--offline` reruns without a key). `[eval]` extra = Presidio +
   `python -m spacy download en_core_web_lg`. README Results section. Stage 6 closes here.
   Gaps for #45: ML ADDRESS F1 0.53 (split addresses), Aadhaar 1.00 -> 0.92 with ML, Devanagari.
-- Remaining work is one milestone, "Finish: Stages 4-7", five issues: #37 (Stage 4 close),
-  #42 audit log + dashboard API + playground endpoint, #43 React (Vite + TS) dashboard and
-  playground built into `src/shoji/static/dashboard/`, #44 evaluation vs Presidio + answer
-  quality + latency, #45 gap fixes (fine-tune only if needed) + public demo. One bigger PR
-  per issue.
+- 26 Dec 2026: #45 merged (PR #50). Detection: PIN-anchored address rule; merge keeps
+  rule ID spans whole under ML spans; `NerRecognizer` drops PERSON/ORG spans that are only a
+  role word (`_ROLE_WORDS` in `detect/ml.py`: "name", "sender", "customer", "office", ...).
+  Test set gained `handwritten` (36, addresses) and `blind` (30, names/orgs) splits; quote
+  those next to `heldout`, whose address 1.00 is generator-friendly. Eval: `--ft-model` for
+  a fine-tuned GLiNER (none shipped); answer-quality cache keyed on the redacted text.
+  Demo: `demo.py` (`SHOJI_DEMO`: proxy 403, only `SAMPLES` reach the LLM, rate limits),
+  `/api/config`, `Dockerfile` (port 7860, uid 1000, model baked in),
+  `scripts/push_space.py`, `deploy/huggingface/`. No Docker on the dev Mac.
+- #51: CI `docker` job builds the image and runs `scripts/smoke_demo.py <base-url>` (no LLM
+  calls); the same script checks the Space after deploying.
+- Left: deploy the Space and smoke-test it, close the "Finish: Stages 4-7" milestone.
+  Optional: fine-tune GLiNER (hand-written person F1 0.71, org 0.57; Devanagari weak).
 
 ## Local dev notes
 - Manual server checks: start uvicorn in a thread from a Python script and set
