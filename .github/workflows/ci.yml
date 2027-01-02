@@ -63,3 +63,31 @@ jobs:
       - name: Container logs
         if: always()
         run: docker logs shoji
+
+  docker-rules:
+    # The rules-only image for the free Render demo (deploy/render/Dockerfile, render.yaml).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/render/Dockerfile
+          load: true
+          tags: shoji-rules:ci
+          cache-from: type=gha,scope=rules
+          cache-to: type=gha,mode=max,scope=rules
+      - run: docker run -d --name shoji -p 7860:7860 --memory 512m shoji-rules:ci
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - run: python scripts/smoke_demo.py http://localhost:7860 --rules-only --timeout 120
+      - name: Memory use (Render free is 512 MB)
+        if: always()
+        run: docker stats --no-stream shoji
+      - name: Container logs
+        if: always()
+        run: docker logs shoji

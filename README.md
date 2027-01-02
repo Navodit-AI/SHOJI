@@ -473,9 +473,17 @@ Without it, and with `GROQ_API_KEY` set, the script fetches any replies that are
 
 ## Public demo
 
-The demo is the dashboard and playground with rules + ML detection, built from the
-`Dockerfile` and hosted free on Hugging Face Spaces. `SHOJI_DEMO=true` (set in the image)
-makes a shared deployment safe to leave open:
+**Live (rules only): LIVE_URL.** It runs free on Render, so the first visit after 15 idle
+minutes takes about a minute while the server wakes up.
+
+The hosted copy is the dashboard and playground with **rule-based detection only**
+(`deploy/render/Dockerfile`, deployed by `render.yaml`). Render's free web service has
+512 MB of RAM, which can't hold PyTorch and the GLiNER model. So it catches Aadhaar, PAN,
+GSTIN, IFSC, UPI IDs, phones, emails, cards and PIN-anchored addresses, but not names or
+organisations. The banner says so. For the full rules + ML demo, run the root `Dockerfile`
+locally (below).
+
+`SHOJI_DEMO=true` (set in both images) makes a shared deployment safe to leave open:
 
 - `/v1/chat/completions` returns 403, so the provider key can't be used as an open proxy.
 - Any text can be detected and redacted, but only the built-in synthetic samples are sent
@@ -483,21 +491,25 @@ makes a shared deployment safe to leave open:
   and `SHOJI_DEMO_LLM_PER_MINUTE` overall.
 - The dashboard shows a "never paste real personal data" banner.
 
-Run the same image locally (needs Docker):
+Run the full image (rules + ML) locally (needs Docker):
 
 ```bash
 docker build -t shoji . && docker run -p 7860:7860 -e GROQ_API_KEY=... shoji
 # open http://localhost:7860
 ```
 
-CI builds this image and runs `scripts/smoke_demo.py` against it; run the same check
-against a local container or the Space with `python scripts/smoke_demo.py <base-url>`.
-
-Publish or update the Space (needs `pip install huggingface_hub` and `hf auth login`):
+CI builds both images and runs `scripts/smoke_demo.py` against each (the rules image under a
+512 MB memory limit). Run the same check against a deployment:
 
 ```bash
-python scripts/push_space.py <user>/shoji --set-groq-secret
+python scripts/smoke_demo.py http://localhost:7860               # full image
+python scripts/smoke_demo.py LIVE_URL --rules-only --timeout 180  # the Render demo
 ```
+
+Deploy your own copy: in Render, choose New > Blueprint, pick the repo, and enter
+`GROQ_API_KEY` when asked. It's stored as a Render secret. Without it, the demo still
+detects and redacts. `scripts/push_space.py` publishes the full image to a Hugging Face
+Space instead, but Docker Spaces now need a paid PRO account.
 
 ## Development
 
