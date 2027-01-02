@@ -1,0 +1,16 @@
+# Render Blueprint for the rules-only public demo (free plan). In Render: New > Blueprint,
+# pick this repo, and enter GROQ_API_KEY when asked (it is stored as a secret, never here).
+services:
+  - type: web
+    name: shoji
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: PORT
+        value: "7860"
+      - key: GROQ_API_KEY
+        sync: false

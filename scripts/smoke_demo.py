@@ -1,11 +1,13 @@
 """Check a running public-demo deployment from the outside. Makes no LLM calls.
 
     python scripts/smoke_demo.py http://localhost:7860          # the Docker image
-    python scripts/smoke_demo.py https://<user>-shoji.hf.space  # the Space
+    python scripts/smoke_demo.py http://localhost:7860 --rules-only  # deploy/render image
+    python scripts/smoke_demo.py https://shoji.onrender.com --rules-only   # the Render demo
 
-Waits for the server (the ML model loads at start-up), then checks that demo mode is on,
-the dashboard is built and served, the proxy endpoint is closed, the playground redacts
-a built-in sample with rules and the model, and non-sample text is never sent to the LLM.
+Waits for the server (the ML model loads at start-up; a sleeping free host wakes up), then
+checks that demo mode is on, the dashboard is built and served, the proxy endpoint is closed,
+the playground redacts a built-in sample (with rules and the model, or with ``--rules-only``
+rules only, the model reported off), and non-sample text is never sent to the LLM.
 Exits non-zero on the first failure. Uses the synthetic samples only.
 """
 
@@ -19,12 +21,8 @@ sys.path.insert(0, "src")
 from shoji.demo import SAMPLES  # noqa: E402
 
 # Values in SAMPLES[1] that must not survive redaction: two rule types, two model types.
-MUST_HIDE = {
-    "PHONE": "98765 43210",
-    "ADDRESS": "Pune 411001",
-    "PERSON": "Aarav Dutta",
-    "ORG": "Kavya Textiles",
-}
+RULE_HIDE = {"PHONE": "98765 43210", "ADDRESS": "Pune 411001"}
+MODEL_HIDE = {"PERSON": "Aarav Dutta", "ORG": "Kavya Textiles"}
 
 
 def check(name: str, ok: bool, detail: object = "") -> None:
@@ -50,6 +48,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("base_url")
     parser.add_argument("--timeout", type=float, default=180, help="seconds to wait for start")
+    parser.add_argument("--rules-only", action="store_true", help="expect the NER model off")
     args = parser.parse_args()
 
     with httpx.Client(base_url=args.base_url.rstrip("/"), timeout=60) as client:
@@ -58,7 +57,8 @@ def main() -> None:
 
         config = client.get("/api/config").json()
         check("demo mode is on", config.get("demo") is True, config)
-        check("ML detection is on", config.get("ml") is True, config)
+        want_ml = not args.rules_only
+        check(f"ML detection is {'on' if want_ml else 'off'}", config.get("ml") is want_ml, config)
 
         page = client.get("/dashboard/")
         check("dashboard is served", page.status_code == 200, page.status_code)
@@ -73,7 +73,8 @@ def main() -> None:
         r = client.post("/api/playground", json={"text": SAMPLES[1]})
         check("playground answers", r.status_code == 200, r.text[:200])
         body = r.json()
-        for entity_type, value in MUST_HIDE.items():
+        must_hide = RULE_HIDE if args.rules_only else {**RULE_HIDE, **MODEL_HIDE}
+        for entity_type, value in must_hide.items():
             check(
                 f"{entity_type} redacted",
                 value not in body["redacted"] and entity_type in body["entity_counts"],

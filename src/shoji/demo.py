@@ -34,7 +34,7 @@ def is_sample(text: str) -> bool:
 
 
 def client_ip(request: Request) -> str:
-    """The caller's address. Behind a proxy (Hugging Face Spaces) that is the first entry of
+    """The caller's address. Behind a proxy (Render, Hugging Face Spaces) that is the first entry of
     X-Forwarded-For; spoofing it only moves a caller into another per-IP bucket, and the
     global limit still holds."""
     forwarded = request.headers.get("x-forwarded-for", "")

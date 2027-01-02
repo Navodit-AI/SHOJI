@@ -36,6 +36,13 @@ export default function App() {
         <p className="demo-banner" role="note">
           Public demo. Never paste real personal data: text is processed on a shared server.
           Only the built-in synthetic samples can be sent to the LLM.
+          {!config.ml && (
+            <>
+              {" "}
+              This hosted copy runs the rules only: names and organisations need the NER model,
+              which is in the full Docker image you can run locally.
+            </>
+          )}
         </p>
       )}
       <main>
