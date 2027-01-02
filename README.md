@@ -473,7 +473,7 @@ Without it, and with `GROQ_API_KEY` set, the script fetches any replies that are
 
 ## Public demo
 
-**Live (rules only): LIVE_URL.** It runs free on Render, so the first visit after 15 idle
+**Live (rules only): [shoji.onrender.com](https://shoji.onrender.com).** It runs free on Render, so the first visit after 15 idle
 minutes takes about a minute while the server wakes up.
 
 The hosted copy is the dashboard and playground with **rule-based detection only**
@@ -503,7 +503,7 @@ CI builds both images and runs `scripts/smoke_demo.py` against each (the rules i
 
 ```bash
 python scripts/smoke_demo.py http://localhost:7860               # full image
-python scripts/smoke_demo.py LIVE_URL --rules-only --timeout 180  # the Render demo
+python scripts/smoke_demo.py https://shoji.onrender.com --rules-only --timeout 180  # the Render demo
 ```
 
 Deploy your own copy: in Render, choose New > Blueprint, pick the repo, and enter

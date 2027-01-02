@@ -2,7 +2,7 @@
 
     python scripts/smoke_demo.py http://localhost:7860          # the Docker image
     python scripts/smoke_demo.py http://localhost:7860 --rules-only  # deploy/render image
-    python scripts/smoke_demo.py https://shoji.onrender.com --rules-only  # the Render demo
+    python scripts/smoke_demo.py https://shoji.onrender.com --rules-only   # the Render demo
 
 Waits for the server (the ML model loads at start-up; a sleeping free host wakes up), then
 checks that demo mode is on, the dashboard is built and served, the proxy endpoint is closed,
